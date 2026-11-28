@@ -1,5 +1,11 @@
 # Herdr changelog
 
+## [1.0.1] - 2026-11-28
+
+### New
+- **`herdr-workspace` comes with Herdr.** `herdr-workspace add work` adds "Herdr · work" to your apps; `ls` lists workspaces and `rm` removes one's launcher. The installer puts it in `~/.local/bin`.
+- The README explains workspaces, and installing and updating this fork.
+
 ## [1.0.0] - 2026-11-28
 
 The first release of this fork, built on Herdr 0.1.18.
