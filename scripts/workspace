@@ -1,0 +1,60 @@
+#!/bin/bash
+# Launcher entries for Herdr workspaces (Linux). A workspace is a window with
+# its own home (~/.config/herdr-workspaces/<name>) and its own core session,
+# so its spaces, tabs and terminals are its own (HERDR_WORKSPACE, see
+# `herdr-app --help`). One workspace needs none of this: plain Herdr is one.
+#
+#   scripts/workspace add <name>   launcher entry "Herdr · <name>"
+#   scripts/workspace rm <name>    remove the entry (the workspace's data stays)
+#   scripts/workspace ls           workspaces and their entries
+set -euo pipefail
+
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+apps=$data/applications
+
+usage() { sed -n '7,9s/^#   //p' "$0" >&2; exit 2; }
+valid() {
+  [[ $1 =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,31}$ && $1 != default ]] ||
+    { echo "workspace name \"$1\": use up to 32 letters, digits, - _ . (e.g. game-dev); not \"default\"" >&2; exit 2; }
+}
+entry() { echo "$apps/herdr-$1.desktop"; }
+
+case ${1:-} in
+  add)
+    [[ $# -eq 2 ]] || usage
+    valid "$2"
+    app=$(command -v herdr-app || echo "$HOME/.local/bin/herdr-app")
+    mkdir -p "$apps"
+    cat >"$(entry "$2")" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Herdr · $2
+Comment=Herdr workspace $2
+Exec=env HERDR_WORKSPACE=$2 $app
+Icon=herdr-app
+Terminal=false
+Categories=Development;
+StartupWMClass=herdr-app-$2
+EOF
+    update-desktop-database "$apps" 2>/dev/null || true
+    echo "Added \"Herdr · $2\" ($(entry "$2"))."
+    ;;
+  rm)
+    [[ $# -eq 2 ]] || usage
+    valid "$2"
+    rm -f "$(entry "$2")"
+    update-desktop-database "$apps" 2>/dev/null || true
+    echo "Removed the launcher entry. The workspace's data stays:"
+    echo "  $config/herdr-workspaces/$2 (window) and ${XDG_STATE_HOME:-$HOME/.local/state}/herdr-core/$2 (spaces, terminals)"
+    echo "To delete it too: quit its window, run HC_SESSION=$2 hc server stop, then remove both folders."
+    ;;
+  ls)
+    for dir in "$config"/herdr-workspaces/*/; do
+      [[ -d $dir ]] || continue
+      name=$(basename "$dir")
+      [[ -f $(entry "$name") ]] && echo "$name" || echo "$name (no launcher entry)"
+    done
+    ;;
+  *) usage ;;
+esac

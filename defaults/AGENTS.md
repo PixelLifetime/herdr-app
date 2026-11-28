@@ -74,6 +74,9 @@ at the window’s physical pixel size, even when covered or minimized. No
 screen-recording permission is needed. Herdr must be running; before its
 first frame or during GPU recovery it reports an error instead of a PNG.
 `HERDR_APP_HOME` selects which running window to ask, as with `status`.
+`HERDR_WORKSPACE=<name>` runs a separate workspace with its own home
+(`~/.config/herdr-workspaces/<name>`) and core session (`HC_SESSION=<name>`);
+terminals in it carry it, so `herdr-app` commands there reach their window.
 
 ## The files
 

@@ -146,6 +146,9 @@ those files or the generated guide. The app rewrites them on start.
   scrolling, including mouse reports. Set them in settings.json or the
   layout's look; the layout wins.
 - Home defaults to `~/.config/herdr-app`; `HERDR_APP_HOME` selects another.
+  `HERDR_WORKSPACE=<name>` runs a separate workspace: home
+  `~/.config/herdr-workspaces/<name>`, core session `HC_SESSION=<name>`. Its
+  terminals carry it, so `herdr-app` commands there reach their own window.
 - `worktrees.directory` in settings.json sets the shipped New worktree destination,
   e.g. `{"worktrees":{"directory":"~/Developer/worktrees"}}`. Default:
   `~/.herdr/worktrees`; checkouts use `<directory>/<repo>/<branch>` (slashes in

@@ -63,7 +63,45 @@ window closes. `hc --help`: start, read, wait on and talk to terminals and
 agents. The app shows them and arranges them in spaces and tabs.
 
 Home: ~/.config/herdr-app (HERDR_APP_HOME picks another).
+Workspaces: HERDR_WORKSPACE=<name> gives a window its own home
+(~/.config/herdr-workspaces/<name>) and its own core session <name>, so its
+spaces, tabs and terminals are its own. Unset: the plain setup above.
 ";
+
+/// `HERDR_WORKSPACE=<name>`: this window's own home, core session and window
+/// class, so several Herdr windows run side by side without seeing each
+/// other's spaces. Each only fills in what isn't set explicitly. Unset, empty
+/// or `default`: the plain setup. Runs first, before any thread starts.
+fn workspace() -> Result<Option<String>, String> {
+    let Some(name) = std::env::var("HERDR_WORKSPACE").ok().map(|n| n.trim().to_owned()).filter(|n| !n.is_empty() && n != "default") else {
+        return Ok(None);
+    };
+    // It names a folder, a socket, a launcher and a window class.
+    let fits = name.len() <= 32 && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    if !fits {
+        return Err(format!("HERDR_WORKSPACE {name:?}: use up to 32 letters, digits, - _ . (e.g. game-dev)"));
+    }
+    let set = |key: &str, value: &dyn Fn() -> std::ffi::OsString| {
+        if std::env::var_os(key).is_none_or(|v| v.is_empty()) {
+            // SAFETY: the first thing main does, while it is the only thread.
+            unsafe { std::env::set_var(key, value()) };
+        }
+    };
+    set("HERDR_APP_HOME", &|| {
+        let config = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map_or_else(|| mods::home().join(".config"), Into::into);
+        config.join("herdr-workspaces").join(&name).into()
+    });
+    set("HC_SESSION", &|| name.clone().into());
+    set("HERDR_APP_ID", &|| format!("herdr-app-{name}").into());
+    Ok(Some(name))
+}
+
+static WORKSPACE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+/// This window's workspace name, if it runs as one.
+pub fn workspace_name() -> Option<&'static str> {
+    WORKSPACE.get().and_then(Option::as_deref)
+}
 
 /// The folder tests put their scratch data in: `HERDR_TEST_TMPDIR` if set, else /var/tmp.
 #[cfg(test)]
@@ -92,6 +130,13 @@ fn link_check_path(args: &[String]) -> Option<&std::path::Path> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    match workspace() {
+        Ok(name) => _ = WORKSPACE.set(name),
+        Err(e) => {
+            eprintln!("herdr-app: {e}");
+            std::process::exit(2);
+        }
+    }
     #[cfg(target_os = "macos")]
     macos_check::startup(&args);
     #[cfg(windows)]
@@ -241,7 +286,7 @@ pub fn open_main(core: std::sync::Arc<hc::Core>, requests: async_channel::Receiv
                 // macOS: always see-through, so a layout can draw its own title bar
                 // live; the app drags the window (window/titlebar.rs).
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Herdr".into()),
+                    title: Some(workspace_name().map_or_else(|| "Herdr".into(), |name| format!("Herdr · {name}").into())),
                     // Windows: hidden for good (it can't change live); the app draws it.
                     appears_transparent: cfg!(any(target_os = "macos", windows)),
                     traffic_light_position: cfg!(target_os = "macos").then(|| point(px(12.0), px(7.0))),
