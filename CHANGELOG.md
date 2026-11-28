@@ -1,5 +1,17 @@
 # Herdr changelog
 
+## [1.0.0] - 2026-11-28
+
+The first release of this fork, built on Herdr 0.1.18.
+
+### New
+- **Separate workspaces.** Start Herdr with HERDR_WORKSPACE=<name> for a window with its own spaces, tabs, terminals and settings; `scripts/workspace add <name>` adds a launcher for it. Without it, Herdr is one workspace as before.
+- **Updates come from this fork's own releases,** at https://pixellifetime.github.io/herdr-releases. Herdr never contacts herdr.dev.
+- **No usage data and no feedback leave your computer.** The Privacy page and the feedback links are gone.
+
+### Fixed
+- Several workspace windows running from one install update without getting in each other's way.
+
 ## [0.1.18] - 2026-11-24
 
 ### New
