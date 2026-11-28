@@ -47,7 +47,9 @@ fn parse_for_os(text: &str, os: &str) -> Vec<Note> {
             } else if line.starts_with("### ") {
                 fixed = line == "### Fixed";
             } else if let Some(url) = line.strip_prefix("![").and_then(|s| s.split_once("](")).and_then(|(_, s)| s.strip_suffix(')')) {
-                if url.starts_with("https://") && let Some(item) = note.items.last_mut() {
+                // This fork never loads anything from herdr's servers (upstream's notes link some).
+                let herdr = url.split('/').nth(2).is_some_and(|host| host == "herdr.dev" || host.ends_with(".herdr.dev"));
+                if url.starts_with("https://") && !herdr && let Some(item) = note.items.last_mut() {
                     item.media.push(Media { path: url.into(), ..Media::default() });
                 }
             } else if let Some(text) = line.strip_prefix("- ") {
@@ -267,7 +269,7 @@ pub fn presented(versions: &[String]) {
 mod tests {
     use super::*;
     fn fixture() -> Vec<Note> {
-        parse("## [1.8.0] - 2026-10-23\n<!-- spotlight -->\n- New thing\n![demo](https://releases.herdr.dev/demo.png)\n## [1.7.0] - 2026-10-22\n- Another thing\n## [1.5.0] - 2026-10-20\n- Old thing\n")
+        parse("## [1.8.0] - 2026-10-23\n<!-- spotlight -->\n- New thing\n![demo](https://media.invalid/demo.png)\n![upstream](https://media.herdr.dev/0.1.4/peek.webp)\n## [1.7.0] - 2026-10-22\n- Another thing\n## [1.5.0] - 2026-10-20\n- Old thing\n")
     }
     fn from(version: Option<&str>, running: &str, fresh: bool) -> Launch {
         Launch::new(Record { last_run: version.map(str::to_owned), ..Record::default() }, running, fresh)
@@ -405,7 +407,8 @@ mod tests {
     fn curated_markdown_and_remote_media() {
         let notes = fixture();
         assert!(notes[0].spotlight);
-        assert_eq!(notes[0].items[0].media[0].path, "https://releases.herdr.dev/demo.png");
+        assert_eq!(notes[0].items[0].media[0].path, "https://media.invalid/demo.png");
+        assert_eq!(notes[0].items[0].media.len(), 1, "herdr.dev media are dropped");
         assert_eq!(notes[1].items[0].detail, "Another thing");
         assert!(notes[1].items[0].headline.is_empty());
         assert!(!notes[1].items[0].fixed);

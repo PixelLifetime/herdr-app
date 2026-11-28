@@ -1,5 +1,5 @@
 //! The app's own updates. An installed app (Linux: `~/.local/share/herdr-app`,
-//! macOS: `Herdr.app`) checks `releases.herdr.dev/app/latest.json` a little
+//! macOS: `Herdr.app`) checks `<feed>/app/latest.json` (`RELEASES`) a little
 //! after it opens and every hour, downloads a newer build for this
 //! machine, checks its sha256 and unpacks it next to itself (`<install>.new`).
 //! The frame then shows "Restart"; the swap happens on restart or the next
@@ -69,8 +69,12 @@ fn target() -> String {
     format!("{os}-{}", std::env::consts::ARCH)
 }
 
-fn releases() -> String {
-    std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| "https://releases.herdr.dev".into())
+/// This fork's own release feed; it never reads herdr's (releases.herdr.dev).
+pub const RELEASES: &str = "https://pixellifetime.github.io/herdr-releases";
+
+/// The feed: `HERDR_RELEASES_URL` (tests, a local feed), else `RELEASES`.
+pub fn releases() -> String {
+    std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| RELEASES.into())
 }
 
 /// The version downloaded and waiting for a restart.

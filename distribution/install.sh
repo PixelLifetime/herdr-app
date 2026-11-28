@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the Herdr app, and herdr-core if there's none yet:
 #
-#   curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+#   curl -fsSL https://pixellifetime.github.io/herdr-releases/app/install.sh | sh
 #
 # Linux: the app into ~/.local/share/herdr-app, `herdr-app` in ~/.local/bin,
 # a launcher entry and icon. macOS: Herdr.app into ~/Applications, keeping
@@ -11,7 +11,7 @@
 # keeps it current after that. Running it again updates the app.
 set -eu
 
-releases=${HERDR_RELEASES_URL:-https://releases.herdr.dev}
+releases=${HERDR_RELEASES_URL:-https://pixellifetime.github.io/herdr-releases}
 bin="$HOME/.local/bin"
 
 say() { printf '%s\n' "$*"; }
@@ -37,7 +37,7 @@ if [ "$os" = macos ] && [ "$arch" = x86_64 ]; then
      [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then
     arch=aarch64
   else
-    fail "Intel Macs aren't supported; build from source: https://github.com/herdrdev/herdr-app#build-from-source"
+    fail "Intel Macs aren't supported; build from source: https://github.com/PixelLifetime/herdr-app#build-from-source"
   fi
 fi
 target="$os-$arch"
