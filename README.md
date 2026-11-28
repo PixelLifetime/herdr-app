@@ -4,37 +4,19 @@ Herdr is a desktop app for terminals and coding agents. Keep work in spaces, see
 
 ## Install
 
-### Linux and macOS
+This is a fork of Herdr with separate workspaces, its own updates and no telemetry. It is released for Linux x86-64:
 
 ```sh
-curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+curl -fsSL https://pixellifetime.github.io/herdr-releases/app/install.sh | sh
 ```
 
-Linux needs a desktop session and a working Vulkan driver. macOS builds are available for Apple Silicon; Intel Mac users can [build from source](#build-from-source). Linux builds are x86-64 and ARM64.
+Linux needs a desktop session and a working Vulkan driver. Other systems can [build from source](#build-from-source).
 
-The installer adds Herdr to your apps and puts the command in `~/.local/bin`.
+The installer adds Herdr to your apps and puts `herdr-app`, `herdr-workspace` and the core (`herdr-core`, `hc`) in `~/.local/bin`.
 Add that folder to your PATH if the installer asks.
-On macOS the app lives in `~/Applications/Herdr.app`.
-For drag-and-drop installation on Apple Silicon, download [Herdr.dmg](https://releases.herdr.dev/app/Herdr.dmg) and drag Herdr to Applications.
 
-On macOS (Apple Silicon), you can also install with [Homebrew](https://brew.sh/):
-
-```sh
-brew install --cask herdr-app
-```
-
-### Windows
-
-Run in PowerShell on x64 Windows with curl and tar installed (Windows 10 1803 or newer):
-
-```powershell
-irm https://releases.herdr.dev/app/install.ps1 | iex
-```
-
-Herdr appears in the Start menu. The installer adds `%LOCALAPPDATA%\Programs\herdr-app` to your user PATH. Open a new terminal to pick it up.
-
-The shell and PowerShell installers download and run code. Read the [shell installer](distribution/install.sh) or [PowerShell installer](distribution/install.ps1) first if you prefer.
-They also install [herdr-core](https://github.com/herdrdev/herdr-core) if it is missing.
+The installer downloads and runs code. Read the [installer](distribution/install.sh) first if you prefer.
+It also installs [herdr-core](https://github.com/PixelLifetime/herdr-core) if it is missing.
 The app can help install or update a core it cannot use.
 
 ## Find your work
@@ -60,6 +42,29 @@ The window arranges terminals. The core runs them.
 Closing the window leaves them running; closing a pane or tab ends its terminals.
 After a reboot or core crash, kept panes come back in their last folders.
 A program that tells the terminal how to resume it ([OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume), pi does) starts again there; other panes get a fresh shell.
+
+## Workspaces
+
+A **workspace** is a Herdr window with its own spaces, tabs, terminals and settings. Others can't see them: for example one for work, one for personal projects and one for game dev. Plain Herdr is one workspace, so you need none of this if one is enough.
+
+Add a launcher entry for each workspace you want, with any name (letters, digits, `-`, `_`, `.`):
+
+```sh
+herdr-workspace add work
+herdr-workspace add game-dev
+```
+
+Open one from your apps ("Herdr · work"), or from a terminal:
+
+```sh
+HERDR_WORKSPACE=work herdr-app
+```
+
+Opening a workspace that is already open brings its window to the front. Its window class is `herdr-app-<name>`, for window manager rules.
+A workspace keeps its settings, layouts, keys and mods in `~/.config/herdr-workspaces/<name>` and its spaces and terminals in its own core session (`HC_SESSION=<name>`): `HC_SESSION=work hc ls` lists them from another terminal.
+All workspaces share one installed app and core, and update together.
+
+`herdr-workspace ls` lists workspaces. `herdr-workspace rm <name>` removes the launcher entry and prints how to delete the workspace's data too.
 
 ## Work on another machine
 
@@ -95,7 +100,7 @@ Installed releases check for updates in the background and download a new app be
 Settings → Updates shows what is available. What's New opens after an update; you can open it again from the command palette.
 Builds from source do not update themselves.
 
-Usage telemetry is on by default in releases. Turn it off in Settings → Privacy.
+Herdr sends no usage data and no feedback, and contacts no Herdr server: updates come from this fork's [releases](https://github.com/PixelLifetime/herdr-releases).
 Mods are trusted code, not sandboxed extensions. Read [security and privacy](docs/security.md) before installing someone else's mod.
 
 ## For agents
@@ -124,7 +129,7 @@ Clone this repo with its submodules. Use Rust 1.95.0 and Zig 0.16.0, the version
 Linux needs the development packages listed in that workflow.
 
 ```sh
-git clone --recurse-submodules https://github.com/herdrdev/herdr-app.git
+git clone --recurse-submodules https://github.com/PixelLifetime/herdr-app.git
 cd herdr-app
 just build
 just test
