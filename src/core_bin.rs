@@ -248,7 +248,8 @@ pub fn update() -> Result<String, String> {
 /// `hc update --version X`: at least X (a newer core stays). Cores before 0.1.5 lack it.
 pub fn update_to(at_least: Option<&str>) -> Result<String, String> {
     let mut cmd = crate::spawn::command(path());
-    cmd.args(["update", "--json"]);
+    // An upstream core reads herdr's own feed unless told otherwise: give it this fork's.
+    cmd.args(["update", "--json"]).env("HERDR_RELEASES_URL", crate::update::releases());
     if let Some(v) = at_least {
         cmd.args(["--version", v]);
     }

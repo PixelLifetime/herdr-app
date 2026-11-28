@@ -842,10 +842,11 @@ mod tests {
     }
 
     #[test]
-    fn cores_without_the_new_child_lifetime_default_can_still_serve_the_app() {
-        for have in ["0.1.11", "0.1.12"] {
-            assert_eq!(check(&hello(GENERATION, have, USES)), Ok(()));
+    fn upstream_cores_are_too_old_for_this_fork() {
+        // distribution/core-version: this fork's own cores start at 1.0.0.
+        for have in ["0.1.11", "0.1.22"] {
+            assert!(matches!(check(&hello(GENERATION, have, USES)), Err(Mismatch::TooOld { .. })));
         }
-        assert!(matches!(check(&hello(GENERATION, "0.1.10", USES)), Err(Mismatch::TooOld { .. })));
+        assert_eq!(check(&hello(GENERATION, core_min(), USES)), Ok(()));
     }
 }
