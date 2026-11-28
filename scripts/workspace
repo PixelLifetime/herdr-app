@@ -1,19 +1,20 @@
 #!/bin/bash
-# Launcher entries for Herdr workspaces (Linux). A workspace is a window with
+# herdr-workspace: launcher entries for Herdr workspaces (Linux; the installer
+# puts it in ~/.local/bin, the repo has it as scripts/workspace). A workspace is a window with
 # its own home (~/.config/herdr-workspaces/<name>) and its own core session,
 # so its spaces, tabs and terminals are its own (HERDR_WORKSPACE, see
 # `herdr-app --help`). One workspace needs none of this: plain Herdr is one.
 #
-#   scripts/workspace add <name>   launcher entry "Herdr · <name>"
-#   scripts/workspace rm <name>    remove the entry (the workspace's data stays)
-#   scripts/workspace ls           workspaces and their entries
+#   herdr-workspace add <name>   launcher entry "Herdr · <name>"
+#   herdr-workspace rm <name>    remove the entry (the workspace's data stays)
+#   herdr-workspace ls           workspaces and their entries
 set -euo pipefail
 
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 config=${XDG_CONFIG_HOME:-$HOME/.config}
 apps=$data/applications
 
-usage() { sed -n '7,9s/^#   //p' "$0" >&2; exit 2; }
+usage() { sed -n '8,10s/^#   //p' "$0" >&2; exit 2; }
 valid() {
   [[ $1 =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,31}$ && $1 != default ]] ||
     { echo "workspace name \"$1\": use up to 32 letters, digits, - _ . (e.g. game-dev); not \"default\"" >&2; exit 2; }

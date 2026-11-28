@@ -87,6 +87,7 @@ if [ "$os" = linux ]; then
   rm -rf "$home"
   mv "$home.new" "$home"
   ln -sfn "$home/herdr-app" "$bin/herdr-app"
+  [ -f "$home/herdr-workspace" ] && ln -sfn "$home/herdr-workspace" "$bin/herdr-workspace"
   mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps"
   cp "$home/herdr-app.svg" "$data/icons/hicolor/scalable/apps/herdr-app.svg"
   cat > "$data/applications/herdr-app.desktop" <<EOF

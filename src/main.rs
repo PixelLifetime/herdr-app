@@ -66,6 +66,7 @@ Home: ~/.config/herdr-app (HERDR_APP_HOME picks another).
 Workspaces: HERDR_WORKSPACE=<name> gives a window its own home
 (~/.config/herdr-workspaces/<name>) and its own core session <name>, so its
 spaces, tabs and terminals are its own. Unset: the plain setup above.
+`herdr-workspace add <name>` adds a launcher entry for one (Linux).
 ";
 
 /// `HERDR_WORKSPACE=<name>`: this window's own home, core session and window

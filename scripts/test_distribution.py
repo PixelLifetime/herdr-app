@@ -230,7 +230,7 @@ printf 'dev PATH added' >> "$3"''')
     def test_packages_keep_full_notices_on_every_platform(self):
         checkout = self.bin / "checkout"
         for path in [
-            "Cargo.toml", "LICENSE", "THIRD-PARTY-NOTICES", "scripts/package",
+            "Cargo.toml", "LICENSE", "THIRD-PARTY-NOTICES", "scripts/package", "scripts/workspace",
             "assets/icons/herdr-ui-icon-clean.svg", "assets/icons/Herdr.icns",
         ]:
             destination = checkout / path
@@ -258,6 +258,10 @@ printf 'dev PATH added' >> "$3"''')
                             archive.extractfile(f"{prefix}/{name}").read(),
                             (ROOT / name).read_bytes(),
                         )
+                    # Linux ships the workspace launcher tool beside the app.
+                    if target.startswith("linux"):
+                        tool = archive.getmember("herdr-app/herdr-workspace")
+                        self.assertTrue(tool.mode & 0o111, "herdr-workspace must be executable")
         self.stub("cargo", 'echo "unexpected build" >&2; exit 97')
         for name in ("LICENSE", "THIRD-PARTY-NOTICES"):
             notice = checkout / name

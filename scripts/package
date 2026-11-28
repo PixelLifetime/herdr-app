@@ -66,6 +66,8 @@ if [[ $os == linux || $os == windows ]]; then
   mkdir -p "$dir"
   if [[ $os == windows ]]; then cp "$bin/herdr-app.exe" "$dir/"; else cp "$bin/herdr-app" "$dir/"; fi
   cp assets/icons/herdr-ui-icon-clean.svg "$dir/herdr-app.svg"
+  # Linux: workspace launchers (distribution/install.sh links it into ~/.local/bin).
+  if [[ $os == linux ]]; then cp scripts/workspace "$dir/herdr-workspace"; fi
   cp LICENSE THIRD-PARTY-NOTICES "$dir/"
   notices_path=herdr-app/THIRD-PARTY-NOTICES
   tar -czf "$out" -C "$work" herdr-app
