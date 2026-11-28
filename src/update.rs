@@ -278,6 +278,10 @@ fn check_from(root: &Path, releases: &str) -> Result<Option<String>, String> {
     if !newer(version, env!("CARGO_PKG_VERSION")) {
         return Ok(None);
     }
+    // Another window on this install (another workspace) already put it in place: restart into it.
+    if version_of(root).as_deref() == Some(version) {
+        return Ok(Some(version.to_owned()));
+    }
     // Notes are optional: a missing feed must never hold up the update.
     if !crate::update_notes::has(version)
         && let Ok(text) = curl_text(&format!("{releases}/app/{version}/changelog.md"))
@@ -293,7 +297,8 @@ fn check_from(root: &Path, releases: &str) -> Result<Option<String>, String> {
         return Ok(None);
     };
     tracing::info!("downloading Herdr {version}");
-    let work = beside(root, ".download");
+    // Per process: windows of several workspaces share this install and may check at once.
+    let work = beside(root, &format!(".download-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
     let result = unpack(url, sha, &work).and_then(|unpacked| {
@@ -489,10 +494,20 @@ pub fn apply_on_startup() -> bool {
 pub fn apply() -> std::io::Result<bool> {
     let Some(root) = root() else { return Ok(false) };
     let staged = staged_version(&root);
+    if staged.is_none() && ready().is_some() && installed_newer(&root, env!("CARGO_PKG_VERSION")) {
+        *READY.lock().unwrap() = None;
+        return Ok(true);
+    }
     if ready().as_deref() != staged.as_deref() || !staged.as_deref().is_some_and(|version| newer(version, env!("CARGO_PKG_VERSION"))) {
         return Ok(false);
     }
     swap(&root).map(|()| true)
+}
+
+/// The install already holds a newer version than `running`: another window
+/// sharing it (another workspace) updated it, so a restart is all that's left.
+fn installed_newer(root: &Path, running: &str) -> bool {
+    version_of(root).is_some_and(|installed| newer(&installed, running))
 }
 
 fn swap(root: &Path) -> std::io::Result<()> {
@@ -753,6 +768,26 @@ mod tests {
         std::fs::write(&receipt, r#"{"version":"0.1.8"}"#).unwrap();
         assert_eq!(staged_version(&root), None);
         assert!(!staged.exists());
+        std::fs::remove_dir_all(work).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_install_another_window_updated_needs_only_a_restart() {
+        use std::os::unix::fs::PermissionsExt;
+        let work = std::env::temp_dir().join(format!("herdr-update-shared-{}", std::process::id()));
+        let root = work.join(PACKED);
+        let exe = exe_in(&root);
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "#!/bin/sh\necho herdr-app 99.0.0\n").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(installed_newer(&root, "0.1.8"));
+        assert!(!installed_newer(&root, "99.0.0"));
+        // The release is already in place: it is ready without a download.
+        std::fs::create_dir_all(work.join("feed/app")).unwrap();
+        std::fs::write(work.join("feed/app/latest.json"), r#"{"version":"99.0.0","targets":{}}"#).unwrap();
+        assert_eq!(check_from(&root, &format!("file://{}", work.join("feed").display())), Ok(Some("99.0.0".into())));
+        assert!(!beside(&root, ".new").exists());
         std::fs::remove_dir_all(work).unwrap();
     }
 
