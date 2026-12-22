@@ -872,6 +872,13 @@ pub fn terminal_address(word: &str, source: &str) -> Option<String> {
     })
 }
 
+/// Whether the terminal's program reports an agent status.
+pub fn is_agent(address: &str) -> bool {
+    SNAPSHOT.with(|s| {
+        s.borrow().terminals.as_array().is_some_and(|live| live.iter().any(|t| t["address"] == address && t["status"].is_string()))
+    })
+}
+
 pub fn publish_floats(v: Value) -> bool {
     publish("floats", |s| (std::mem::replace(&mut s.floats, v.clone()), v))
 }

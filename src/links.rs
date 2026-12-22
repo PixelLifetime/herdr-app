@@ -76,6 +76,19 @@ pub enum Target {
     File(PathBuf),
 }
 
+impl Target {
+    /// A local image file, which a plain click opens too.
+    pub fn is_image(&self) -> bool {
+        matches!(self, Self::File(path) if path.is_file() && path.to_str().is_some_and(names_image))
+    }
+}
+
+/// Whether a path's extension says it is an image.
+pub fn names_image(path: &str) -> bool {
+    const IMAGES: [&str; 10] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "tif", "tiff"];
+    without_suffix(path, true).rsplit_once('.').is_some_and(|(_, ext)| IMAGES.iter().any(|image| ext.eq_ignore_ascii_case(image)))
+}
+
 fn has_scheme(link: &str) -> bool {
     link.split_once(':').is_some_and(|(s, _)| {
         s.len() > 1 && s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))

@@ -176,6 +176,9 @@ the highlighted line shows where it will land.
   Ctrl-click (Cmd-click on macOS) a live terminal address in terminal text to
   peek at it. Bare addresses refer to the machine of the terminal showing them;
   use `machine/address` for another machine. Names and non-live addresses aren't links.
+- **Images in terminal text** open with a plain click in the focused terminal: any path, or a bare
+  name (`plot.png`) that exists in the terminal's folder. Programs that take the mouse keep their
+  clicks, except agents. On another machine or in WSL, use Ctrl-click where the file can be opened.
 - **Agent navigation order** belongs to the mods. A mod displaying agents calls
   `setAgentOrder(list.map(a => a.address))` on render so `agent.next`,
   `agent.prev` and `agent.select {index}` (1 = first) use that order. Herdr
@@ -1183,7 +1186,8 @@ Herdr offers the same URLs and paths it detects for native clicks, including
 recognized paths that are missing or remote. Rules use Rust regex search.
 File rules match decoded `file:` paths, and URL rules match the full URI.
 Each mod gets the link kind from its first matching rule. Plain paths use the
-native diagnostic suffix fallback. Bare filenames and backslash paths are skipped.
+native diagnostic suffix fallback. Backslash paths and bare filenames are skipped,
+except images that exist in the terminal's folder. Plain clicks on images use the rules too.
 The first time a mod has link rules on a personal layout, Herdr adds it to
 that layout. Edit `link_handlers` to reorder or remove it.
 

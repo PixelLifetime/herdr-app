@@ -209,8 +209,10 @@ pub struct TerminalView {
     /// The terminal's folder, for links to relative paths.
     pub cwd: Option<PathBuf>,
     pub link_handlers: Rc<RefCell<links::Handlers>>,
-    /// The link under the pointer while the link modifier is held.
+    /// The link under the pointer: any while the link modifier is held, else a local image.
     link: Option<LinkTarget>,
+    /// A plain press on an image: letting go opens it, dragging makes it a normal press.
+    image_press: Option<(MouseDownEvent, LinkTarget)>,
     link_cache: LinkCache,
     link_generation: Arc<AtomicU64>,
     link_resolver: Option<Task<()>>,
@@ -411,6 +413,7 @@ impl TerminalView {
             cwd: None,
             link_handlers: Rc::default(),
             link: None,
+            image_press: None,
             link_cache: LinkCache::default(),
             link_generation: Arc::new(AtomicU64::new(0)),
             link_resolver: None,
@@ -1503,13 +1506,42 @@ impl TerminalView {
                 return None;
             }
             let range = links::word(text, at)?;
-            let address = crate::mods::terminal_address(&text[range.clone()], &self.address)?;
-            target = Some(LinkTarget::Terminal(address));
+            let word = &text[range.clone()];
+            target = Some(if let Some(address) = crate::mods::terminal_address(word, &self.address) {
+                LinkTarget::Terminal(address)
+            } else {
+                // A bare image name in the terminal's folder (`plot.png`).
+                let link = links::names_image(word).then(|| resolve(word)).flatten().filter(|link| link.native.is_some())?;
+                LinkTarget::External(link.click(&active)?)
+            });
             Some(range)
         })?;
         // OSC 8 bypasses text detection. The URI is already the full destination.
         let target = target.or_else(|| resolve(&hit.target)?.click(&active).map(LinkTarget::External))?;
         Some((target, hit.spans))
+    }
+
+    /// The local image a plain click opens. A program that takes the mouse keeps its
+    /// clicks (file managers list images too), unless it's an agent.
+    fn image_at(&self, pos: Point<Pixels>) -> Option<(LinkTarget, vt::Spans)> {
+        if self.address.contains('/') || crate::wsl::active().is_some() {
+            return None;
+        }
+        if self.grid.borrow().vt.mouse_tracking() && !crate::mods::is_agent(&self.address) {
+            return None;
+        }
+        self.link_at_with(pos, |path| links::names_image(path).then(|| links::resolve(path, self.cwd.as_deref(), false)))
+            .filter(|(target, _)| matches!(target, LinkTarget::External(click) if click.native.as_ref().is_some_and(links::Target::is_image)))
+    }
+
+    /// A left press for the program, or the start of a selection.
+    fn press(&mut self, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+        if self.mouse(GHOSTTY_MOUSE_ACTION_PRESS, Some(ev.button), ev.position, ev.modifiers) {
+            // The program took the click: Herdr's old selection ends, so a copy can't repeat it.
+            self.clear_selection(cx);
+        } else {
+            self.start_selection(ev.position, ev.modifiers.shift && ev.click_count <= 1, cx);
+        }
     }
 
     /// Starts a mouse selection. With `extend` (a single Shift+click) and a selection on
@@ -3287,9 +3319,13 @@ impl Render for TerminalView {
         let show_fit = self.grid.borrow().show_fit();
         let cell = cell_size(window);
         let hover = self.grid.borrow().hover;
-        let found = match hover.filter(|_| link_mods(&window.modifiers())) {
+        let mods = window.modifiers();
+        let found = match hover.filter(|_| link_mods(&mods)) {
             Some(pos) => self.link_at(pos, cx),
-            None => { self.clear_link_query(); None }
+            None => {
+                self.clear_link_query();
+                hover.filter(|_| terminal_focused && !mods.modified() && !self.selecting).and_then(|pos| self.image_at(pos))
+            }
         };
         let (link, spans) = found.unzip();
         self.link = link;
@@ -3358,6 +3394,9 @@ impl Render for TerminalView {
                 }
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                // The click that focuses the pane only does that.
+                let focused = this.focus.is_focused(window);
+                this.image_press = None;
                 this.focus.focus(window, cx);
                 this.grid.borrow().request_fit();
                 cx.notify();
@@ -3381,12 +3420,13 @@ impl Render for TerminalView {
                     return;
                 }
                 drop(g);
-                if this.mouse(GHOSTTY_MOUSE_ACTION_PRESS, Some(ev.button), ev.position, ev.modifiers) {
-                    // The program took the click: Herdr's old selection ends, so a copy can't repeat it.
-                    this.clear_selection(cx);
-                } else {
-                    this.start_selection(ev.position, ev.modifiers.shift && ev.click_count <= 1, cx);
+                if focused && ev.click_count == 1 && !ev.modifiers.modified()
+                    && let Some((image, _)) = this.image_at(ev.position)
+                {
+                    this.image_press = Some((ev.clone(), image));
+                    return;
                 }
+                this.press(ev, cx);
             }))
             // Right-click is Herdr's menu, even when the program tracks the mouse
             // (agent TUIs do, and then a pane had no menu at all), unless the pane
@@ -3413,7 +3453,9 @@ impl Render for TerminalView {
             }))
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
                 this.grid.borrow_mut().hover = Some(ev.position);
-                if link_mods(&ev.modifiers) || this.link.is_some() {
+                if link_mods(&ev.modifiers) || this.link.is_some()
+                    || (ev.pressed_button.is_none() && !ev.modifiers.modified() && this.image_at(ev.position).is_some())
+                {
                     cx.notify();
                 }
                 if !this.selecting && ev.pressed_button.is_none() {
@@ -3471,6 +3513,12 @@ impl Render for TerminalView {
                                         cx.notify();
                                         return;
                                     }
+                                    if let Some((press, _)) = this.image_press.take_if(|(press, _)| {
+                                        ev.pressed_button != Some(MouseButton::Left) || (ev.position - press.position).magnitude() > 4.0
+                                    }) && ev.pressed_button == Some(MouseButton::Left)
+                                    {
+                                        this.press(&press, cx);
+                                    }
                                     if !this.selecting && ev.pressed_button.is_some() && !this.grid.borrow().buttons_down.is_empty() {
                                         this.mouse(GHOSTTY_MOUSE_ACTION_MOTION, ev.pressed_button, ev.position, ev.modifiers);
                                     }
@@ -3494,6 +3542,12 @@ impl Render for TerminalView {
                                             this.scrollbar_grab = None;
                                             cx.stop_propagation();
                                         }
+                                        return;
+                                    }
+                                    if ev.button == MouseButton::Left
+                                        && let Some((_, image)) = this.image_press.take()
+                                    {
+                                        Self::open_link(image, cx);
                                         return;
                                     }
                                     if (!this.selecting || ev.button != MouseButton::Left) && this.grid.borrow().buttons_down.contains(&ev.button) {
@@ -4037,6 +4091,80 @@ mod tests {
             cx.simulate_event(MouseUpEvent { button: MouseButton::Left, position, modifiers: shift, click_count });
             assert_eq!(selected(cx).as_deref(), expected, "Shift+click count {click_count} with mouse tracking");
         }
+    }
+
+    #[gpui::test]
+    fn a_plain_click_opens_images_and_leaves_everything_else_alone(cx: &mut gpui::TestAppContext) {
+        use super::{TerminalEvent, TerminalView};
+        use gpui::*;
+        use std::{cell::RefCell, rc::Rc};
+
+        struct Root(Entity<TerminalView>);
+        impl Render for Root {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child(self.0.clone())
+            }
+        }
+
+        let cwd = std::env::temp_dir().join(format!("herdr-image-click-{}", std::process::id()));
+        std::fs::create_dir_all(cwd.join("out")).unwrap();
+        for file in ["plot.png", "out/b.JPG", "notes.txt"] {
+            std::fs::write(cwd.join(file), "").unwrap();
+        }
+        cx.update(gpui_base::init);
+        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|cx| {
+            let mut view = TerminalView::attach(crate::hc::offline(), "t1".into(), (40, 6), cx);
+            view.cwd = Some(cwd.clone());
+            // A handler stands in for the system's opener.
+            let rules: Vec<crate::links::Rule> = serde_json::from_value(json!([{"kind":"file","pattern":"."}])).unwrap();
+            view.link_handlers.borrow_mut().push(("viewer".into(), rules.into()));
+            view.grid.borrow_mut().vt.write(b"saved plot.png ok\r\nsee ./out/b.JPG:3\r\nread ./notes.txt\r\ngone.png");
+            view
+        })));
+        let view = root.read_with(cx, |root, _| root.0.clone());
+        let opened = Rc::new(RefCell::new(Vec::<String>::new()));
+        let _events = cx.update(|_, cx| cx.subscribe(&view, {
+            let opened = opened.clone();
+            move |_, event: &TerminalEvent, _| if let TerminalEvent::Link(click) = event {
+                opened.borrow_mut().push(click.handlers[0].1["raw"].as_str().unwrap().to_owned());
+            }
+        }));
+        let at = |cx: &mut VisualTestContext, col: f32, row: f32| view.read_with(cx, |view, _| {
+            let g = view.grid.borrow();
+            point(g.origin.x + g.cell.width * (col + 0.25), g.origin.y + g.cell.height * (row + 0.5))
+        });
+        let click = |cx: &mut VisualTestContext, col: f32, row: f32| {
+            let pos = at(cx, col, row);
+            cx.simulate_mouse_down(pos, MouseButton::Left, Modifiers::default());
+            cx.simulate_mouse_up(pos, MouseButton::Left, Modifiers::default());
+            cx.run_until_parked();
+            std::mem::take(&mut *opened.borrow_mut())
+        };
+        cx.run_until_parked();
+
+        assert!(click(cx, 8., 0.).is_empty(), "the click that focuses the pane opens nothing");
+        assert_eq!(click(cx, 8., 0.), ["plot.png"], "a bare name in the terminal's folder");
+        assert_eq!(click(cx, 8., 1.), ["./out/b.JPG:3"]);
+        assert!(click(cx, 8., 2.).is_empty(), "other files need the link key");
+        assert!(click(cx, 2., 3.).is_empty(), "a missing image is no link");
+        assert!(click(cx, 1., 0.).is_empty());
+
+        // Dragging from an image selects its text.
+        let (from, to) = (at(cx, 6., 0.), at(cx, 13.5, 0.));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert!(opened.borrow().is_empty());
+        assert_eq!(view.read_with(cx, |view, _| view.grid.borrow().vt.selection_text()).as_deref(), Some("plot.png"));
+
+        // A program that takes the mouse keeps the click, unless it's an agent.
+        view.update(cx, |view, _| view.grid.borrow_mut().vt.write(b"\x1b[?1000h\x1b[?1006h"));
+        assert!(click(cx, 8., 0.).is_empty());
+        crate::mods::publish_terminals(json!([{"address":"t1","status":"idle"}]));
+        assert_eq!(click(cx, 8., 0.), ["plot.png"]);
+        crate::mods::publish_terminals(json!([]));
+        std::fs::remove_dir_all(cwd).unwrap();
     }
 
     #[gpui::test]
