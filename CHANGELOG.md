@@ -1,5 +1,21 @@
 # Herdr changelog
 
+## [1.1.0] - 2026-12-23
+
+Brings in Herdr 0.1.19 to 0.1.21; their own entries below have the full list.
+
+### New
+- **Click an image to open it.** A plain click on an image's path, or on its bare name in the terminal's folder, opens it, in agents too. Dragging still selects the text; other files keep Ctrl-click.
+- **A new look for the Herdr layout.** Tab, header and program are one surface, and its color follows the program you run. Pane headers show the folder and branch.
+- **Overflowing tabs show hidden-tab counts instead of a scrollbar.** Click the count on either side to jump to hidden tabs.
+- Choose how Herdr updates in Settings › Updates: Automatic, Notify only, or Off. Workspaces share one install, so an update from one reaches them all.
+- Settings › Look also sets space marks, pane gaps and what the sidebar button does.
+
+### Fixed
+- **Agent tabs follow the program that's running,** and go back to the shell's name when it exits.
+- Mouse wheel and trackpad scrolling stay smooth in busy full-screen programs.
+- Dim text is easier to read in light themes.
+
 ## [1.0.1] - 2026-11-28
 
 ### New
