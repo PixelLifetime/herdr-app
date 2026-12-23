@@ -2134,6 +2134,10 @@ const ELEMENTS: &str = r#"
    * Unlike `svg`, this preserves the source image's colors instead of using it
    * as a theme-tinted icon mask. SVG, PNG, JPEG and other GPUI image formats
    * are supported by the host image loader.
+   *
+   * HERDR: `file:///absolute/path.png` (percent-encoded) reads any image on this
+   * machine, up to 16 MB. An image is kept once loaded: after the file changes,
+   * change a query (`?v=2`) to load it again.
    */
   export function image(path: string): NativeElement;
 

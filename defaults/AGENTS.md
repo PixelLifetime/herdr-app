@@ -1157,6 +1157,9 @@ has 124 programs (agents, editors, runtimes, tools, databases, infra);
   `image("mods/<name>/logo.svg")` (full color), `svg("mods/<name>/icon.svg")`
   (tinted with the text color). Saving an asset under `mods/` updates every
   mod showing it, including images that were missing or invalid on first load.
+  `image("file:///absolute/path.png")` shows any image on this machine (up to
+  16 MB; percent-encode the path). It is kept once loaded: when the file changes,
+  change a query (`?v=2`) to load it again.
 - Read the default layout's `sheet-side`, `sheet-tabs` and `sheet-pane`
   as examples of sidebar, tab and pane header mods.
   The shipped `spaces`, `agents`, `tabs`, `pane`, `workspace-chrome`,

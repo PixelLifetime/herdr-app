@@ -250,7 +250,7 @@ fn main() {
 
     gpui_platform::application()
         // Mods run programs already; the user's own links (dotfiles, Nix) may point out.
-        .with_assets(herdr_shell::AppAssets::new(mods::app_dir()).following_links())
+        .with_assets(herdr_shell::AppAssets::new(mods::app_dir()).following_links().with_local_files())
         .run(move |cx| {
             let fonts = settings::BUNDLED_FONTS.iter().map(|f| std::borrow::Cow::Borrowed(*f)).collect();
             if let Err(e) = cx.text_system().add_fonts(fonts) {

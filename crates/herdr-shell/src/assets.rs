@@ -34,11 +34,12 @@ const MAX_REPORTED_MISSING_ASSETS: usize = 256;
 pub struct AppAssets {
     root: PathBuf,
     follow_links: bool,
+    local_files: bool,
 }
 
 impl AppAssets {
     pub fn new(root: PathBuf) -> Self {
-        Self { root, follow_links: false }
+        Self { root, follow_links: false, local_files: false }
     }
 
     /// HERDR: also serves a file that a link inside the directory points outside it
@@ -48,6 +49,32 @@ impl AppAssets {
     pub fn following_links(mut self) -> Self {
         self.follow_links = true;
         self
+    }
+
+    /// HERDR: also serves `file:///absolute/path`, any regular file under the same
+    /// size limit. For a host whose scripts can already read files and run programs.
+    pub fn with_local_files(mut self) -> Self {
+        self.local_files = true;
+        self
+    }
+
+    pub(crate) fn is_file_url(path: &str) -> bool {
+        path.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file://"))
+    }
+
+    /// A `?query` is not part of the path: scripts change it to reload a changed file.
+    fn load_file_url(&self, url: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        if !self.local_files {
+            anyhow::bail!("`{url}` is outside the application directory");
+        }
+        let Some(path) = reqwest::Url::parse(url).ok().and_then(|url| url.to_file_path().ok()) else {
+            anyhow::bail!("`{url}` does not name a file on this machine");
+        };
+        // Before opening: opening a pipe waits for a writer.
+        if !std::fs::metadata(&path)?.is_file() {
+            anyhow::bail!("`{url}` is not a regular file");
+        }
+        read_limited(std::fs::File::open(&path)?, url).map(|bytes| Some(Cow::Owned(bytes)))
     }
 
     /// The handle refused because a link leads out of the directory: with
@@ -65,6 +92,9 @@ impl AppAssets {
     /// The cache identity of a local asset, using the same spelling as its
     /// resolved path. This is lexical so missing/deleted files keep their key.
     pub fn cache_key(path: &str) -> SharedString {
+        if Self::is_file_url(path) {
+            return path.to_owned().into();
+        }
         Self::relative_path(path)
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.to_owned())
@@ -111,6 +141,9 @@ impl AssetSource for AppAssets {
     }
 
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        if Self::is_file_url(path) {
+            return self.load_file_url(path);
+        }
         let Some((dir, resolved)) = self.resolve(path) else {
             anyhow::bail!("`{path}` is outside the application directory");
         };
@@ -123,24 +156,7 @@ impl AssetSource for AppAssets {
             ok => ok,
         };
         match opened {
-            Ok(mut file) => {
-                use std::io::Read as _;
-
-                let size = file.metadata()?.len();
-                if size > MAX_ASSET_BYTES {
-                    anyhow::bail!(
-                        "asset `{path}` is {size} bytes, over the {MAX_ASSET_BYTES}-byte limit"
-                    );
-                }
-                let mut bytes = Vec::with_capacity(size as usize);
-                file.by_ref()
-                    .take(MAX_ASSET_BYTES + 1)
-                    .read_to_end(&mut bytes)?;
-                if bytes.len() as u64 > MAX_ASSET_BYTES {
-                    anyhow::bail!("asset `{path}` grew over the {MAX_ASSET_BYTES}-byte limit");
-                }
-                Ok(Some(Cow::Owned(bytes)))
-            }
+            Ok(file) => read_limited(file.into_std(), path).map(|bytes| Some(Cow::Owned(bytes))),
             // A missing asset cannot be an error: GPUI asks for assets it may
             // not need, and returning one would fail the frame. But an icon
             // that silently does not appear is the hardest kind of mistake to
@@ -238,6 +254,21 @@ fn report_missing(requested: &str, resolved: &std::path::Path) {
     }
 }
 
+fn read_limited(file: std::fs::File, path: &str) -> anyhow::Result<Vec<u8>> {
+    use std::io::Read as _;
+
+    let size = file.metadata()?.len();
+    if size > MAX_ASSET_BYTES {
+        anyhow::bail!("asset `{path}` is {size} bytes, over the {MAX_ASSET_BYTES}-byte limit");
+    }
+    let mut bytes = Vec::with_capacity(size as usize);
+    file.take(MAX_ASSET_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_ASSET_BYTES {
+        anyhow::bail!("asset `{path}` grew over the {MAX_ASSET_BYTES}-byte limit");
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,6 +328,33 @@ mod tests {
             .load("huge.svg")
             .expect_err("oversized asset must fail");
         assert!(error.to_string().contains("asset") && error.to_string().contains("limit"));
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn file_urls_read_any_regular_file_only_when_the_host_allows_it() {
+        let base = sandbox("file-url");
+        let picture = base.join("a plot #1.png");
+        std::fs::write(&picture, b"pixels").expect("a picture");
+        let url = reqwest::Url::from_file_path(&picture).expect("a file URL").to_string();
+        let closed = AppAssets::new(base.join("app"));
+        let open = closed.clone().with_local_files();
+
+        assert!(closed.load(&url).is_err(), "other hosts keep the directory boundary");
+        assert_eq!(open.load(&url).unwrap().unwrap().as_ref(), b"pixels");
+        assert_eq!(open.load(&format!("{url}?v=2")).unwrap().unwrap().as_ref(), b"pixels");
+        assert_eq!(AppAssets::cache_key(&url).as_ref(), url);
+
+        let folder = reqwest::Url::from_file_path(&base).unwrap().to_string();
+        assert!(open.load(&folder).is_err(), "a folder is not an image");
+        assert!(open.load(&format!("{url}.gone")).is_err());
+        assert!(open.load("file://elsewhere.example/a.png").is_err());
+        assert!(open.resolve("../a plot #1.png").is_none(), "plain paths stay inside");
+
+        let huge = base.join("huge.png");
+        std::fs::File::create(&huge).unwrap().set_len(MAX_ASSET_BYTES + 1).unwrap();
+        let error = open.load(reqwest::Url::from_file_path(&huge).unwrap().as_str()).expect_err("over the limit");
+        assert!(error.to_string().contains("limit"));
         let _ = std::fs::remove_dir_all(base);
     }
 

@@ -1798,7 +1798,12 @@ fn materialize_media_component(
         Component::Image(path) => {
             warn_unhonoured_a11y(&behavior, "image", &[]);
             // HERDR: animated images need an identity to retain their frame state.
-            let mut source = gpui::ImageSource::from(path);
+            // HERDR: `file://` goes to the asset source, which applies the size limit.
+            let mut source = if crate::AppAssets::is_file_url(&path) {
+                gpui::ImageSource::Resource(gpui::Resource::Embedded(path.into()))
+            } else {
+                gpui::ImageSource::from(path)
+            };
             if let gpui::ImageSource::Resource(gpui::Resource::Embedded(path)) = &mut source {
                 *path = crate::AppAssets::cache_key(path);
             }
