@@ -35,6 +35,9 @@ const RAIL_CELL = 32;
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
+// How many open "Needs you" items a space has (the tab bar counts them).
+const needsCount = (t, n, size) => h_flex().flex_none().h(size).min_w(size).px(size / 4).items_center().justify_center()
+  .rounded(size / 2).bg(t.accent).text_color(t.accent_foreground).text_size(size - 5).font_semibold().child(String(n));
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
 // name, or the folder holding a hidden bare repo (<project>/.bare).
@@ -577,7 +580,8 @@ export class SpaceList {
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .when(Boolean(this.needs?.[w.id]), el => el.child(needsCount(t, this.needs[w.id], 15))),
       );
   }
 
@@ -600,7 +604,9 @@ export class SpaceList {
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
         : emoji ? div().text_size(14).child(emoji)
         : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
-      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status)))
+      // Out to the corner, clear of the status glyph.
+      .when(Boolean(this.needs?.[w.id]), el => el.child(needsCount(t, this.needs[w.id], 12).absolute().top(-1).right(-4))));
   }
 
   rows(t, collapsed, sp) {
@@ -628,6 +634,7 @@ export class SpaceList {
       changed = true;
     }
     if (changed) setShared("space.colors", colors);
+    this.needs = shared("needs.open");
     return this.grouped(t, collapsed, sp, ms, colors);
   }
 }

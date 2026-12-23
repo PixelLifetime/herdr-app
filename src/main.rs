@@ -15,6 +15,7 @@ mod links;
 mod model;
 mod mirror;
 mod mirror_sync;
+mod needs;
 mod place;
 mod persist;
 #[cfg(any(target_os = "macos", test))]
@@ -52,6 +53,7 @@ Usage:
   herdr-app ls                     spaces, their tabs and terminals, in the open window
   herdr-app do <command> [args]    run a command: --name api --argv '[\"pi\"]', or one JSON object
   herdr-app feedback <text>        draft feedback for the person to review and send
+  herdr-app needs add|set|done|ls  what you need from the person (needs --help)
   herdr-app commands               every command, its arguments, what it does
   herdr-app status                 what the window shows, and any errors
   herdr-app shot [file.png]        save the current window frame (default: herdr-shot.png)
@@ -183,6 +185,9 @@ fn main() {
     }
     if matches!(args.get(1).map(String::as_str), Some("do" | "status" | "ls" | "commands" | "feedback" | "shot")) {
         std::process::exit(control::client(&args[1..]));
+    }
+    if args.get(1).is_some_and(|a| a == "needs") {
+        std::process::exit(needs::main(&args[2..]));
     }
     // Anything else from a shell answers in the shell; only a bare launch opens the window.
     match args.get(1).map(String::as_str) {

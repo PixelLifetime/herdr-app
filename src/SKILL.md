@@ -153,6 +153,28 @@ older than 0.1.13, Herdr also ends hidden children when closing. `terminal.kill`
 always follows the sub-agent tree. Both walks stop at children with a pane or a
 `herdr.space` label. Core still applies parent-lifetime rules to every exit.
 
+## Ask the person through "Needs you"
+
+For a lead agent only; a sub-agent reports to its parent instead. In a long
+conversation, put each decision you need and each thing to review in the
+window's "Needs you" panel. It stays there until dealt with, and the person
+answers several at once.
+
+```sh
+herdr-app needs add --title "Which database?" --question "For the job queue." \
+  --option SQLite --about "One file, no server" --option Postgres --recommend SQLite
+herdr-app needs add --kind review --title "Check the new icon" --file out/icon.png
+herdr-app needs ls          # this terminal's open and answered items, as JSON
+herdr-app needs set n3 --question - < question.md
+herdr-app needs done n3 --answer "SQLite, said in the terminal"
+```
+
+- One item per decision. The question is Markdown; `herdr-app needs --help` lists the flags and the JSON form.
+- Answers arrive as one message in your terminal, naming the item ids. Act on them, then `done` each.
+- Also `done` what the person answered by typing, or what no longer matters.
+- After your conversation is compacted, run `needs ls` before asking anything again.
+- It works in Herdr terminals on the computer that shows the window, not on a remote machine.
+
 ## Customize layouts, keys, or mods
 
 First read `~/.config/herdr-app/AGENTS.md` (or `$HERDR_APP_HOME/AGENTS.md` if
