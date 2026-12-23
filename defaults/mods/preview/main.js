@@ -5,7 +5,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, Scrollbar } from "gpui-base";
-import { exec, hc, readTextFile, watchFolder, terminals, panes, spaces, layout, props, settings, theme, window, run, home, openOverlay, closeOverlay, checking } from "herdr";
+import { exec, hc, readTextFile, watchFolder, terminals, panes, spaces, layout, props, settings, theme, window, run, home, openFile, openOverlay, closeOverlay, checking } from "herdr";
 import { Log, READ, parseRead, toolSummary } from "./log.js";
 import { splitFences, safeMarkdown, keepLines, imageNames, linkName, candidates, fileUrl } from "./markdown.js";
 
@@ -377,7 +377,7 @@ export default class Preview extends View {
     const shown = untab(cut ? lines.slice(0, CODE_LINES).join("\n") : part.code);
     // Longer than any run of backticks in the code, so nothing in it ends the block.
     const fence = "`".repeat((shown.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length + 1), 3));
-    const code = TextView.markdown(`code-${key}`, `${fence}\n${shown}\n${fence}`).selectable(true).raw_html(false);
+    const code = TextView.markdown(`code-${key}`, `${fence}${part.lang.replace(/`/g, "")}\n${shown}\n${fence}`).selectable(true).raw_html(false);
     return v_flex().flex_none().min_w(0).gap(2)
       .child(h_flex().px(4).gap(8).items_center().text_size(11).text_color(t.dim)
         .child(div().flex_1().min_w(0).truncate().child(part.lang || "code"))
@@ -495,7 +495,7 @@ export default class Preview extends View {
       .size_full().p(12).gap(10).rounded(8).bg(t.popover).text_color(t.foreground)
       .child(h_flex().flex_none().gap(8).items_center().text_size(12.5)
         .child(div().flex_1().min_w(0).truncate().child(name ?? path))
-        .child(this.button(t, "preview-external", "Open in default app", (cx) => cx.open_url(fileUrl(path))))
+        .child(this.button(t, "preview-external", "Open in default app", () => openFile(path)))
         .child(this.button(t, "preview-dismiss", "Close", () => closeOverlay(overlay))))
       .child(div().id("preview-large").flex_1().min_h(0).overflow_hidden().flex().items_center().justify_center()
         .on_size_change((size, cx) => { this.room = size; cx.notify(); })

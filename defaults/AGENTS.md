@@ -1471,6 +1471,8 @@ All of it is in `herdr.d.ts`. In short:
   `pickFiles({ prompt, multiple })`: the system's file picker (here only),
   resolves with the files' paths or null on cancel, and rejects if the picker fails
   or a path cannot be represented as a string.
+  `openFile(path)`: opens a file or folder in its default app (here only;
+  `cx.open_url` takes web addresses only).
 - Files: `readTextFile(path, { on })` (here, or on that machine),
   `writeTextFile(path, text, expected)` (here only), and
   `watchFolder(dir)` (here only; poll a remote space's folder): resolves with the changed paths the next time anything

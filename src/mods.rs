@@ -1505,6 +1505,14 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             let list: Vec<Value> = crate::settings::themes().into_iter().map(|(name, colors)| json!({ "light": crate::settings::theme_is_light(&name), "name": name, "colors": colors })).collect();
             Ok(to_host(&Value::Array(list)))
         })
+        .function("openFile", |a| {
+            let path = crate::wsl::host_path_if_active(std::path::Path::new(a.string(0)?)).map_err(HostError::new)?;
+            if !path.is_absolute() || !path.exists() {
+                return Err(HostError::new(format!("openFile(path) expects the absolute path of a file that exists, got {}", path.display())));
+            }
+            crate::links::open(&crate::links::Target::File(path));
+            Ok(HostValue::Null)
+        })
         .function("playSound", |a| {
             crate::sound::play(a.string(0)?);
             Ok(HostValue::Null)
@@ -1669,6 +1677,10 @@ pub fn apply_theme(cx: &mut App) {
         }
         Err(e) => tracing::error!("theme did not map onto mod tokens: {e}"),
     }
+    // The Files editor's colors, for the code blocks of formatted text.
+    let code = [("keyword", "ansi5"), ("string", "ansi2"), ("comment", "dim"), ("function", "ansi4"), ("type", "ansi3"), ("number", "ansi1"), ("constant", "ansi6")];
+    let code = code.into_iter().filter_map(|(name, color)| Some((name.to_owned(), gpui::Rgba::try_from(t.get(color)?.as_str()).ok()?.into()))).collect();
+    herdr_shell::color_code_blocks(code, cx);
 }
 
 fn capabilities() -> Capabilities {

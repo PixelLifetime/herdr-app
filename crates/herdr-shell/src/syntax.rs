@@ -79,9 +79,52 @@ impl SyntectHighlighter {
 }
 
 fn find_syntax(language: &str) -> Option<&'static SyntaxReference> {
+    // Names people write on a code fence, and languages the set doesn't have
+    // that read well with a close relative's rules.
+    let language = match language.to_ascii_lowercase().as_str() {
+        "csharp" => "cs",
+        "fish" | "shell" | "console" | "shell-session" => "sh",
+        "typescript" | "ts" | "tsx" | "jsx" | "mjs" | "cjs" => "js",
+        "jsonc" | "json5" => "json",
+        _ => language,
+    };
     SYNTAX_SET
         .find_syntax_by_token(language)
         .or_else(|| SYNTAX_SET.find_syntax_by_extension(language))
+}
+
+/// Longer code stays plain: a code block is parsed whole, while it is drawn.
+const LONGEST_CODE_BLOCK: usize = 64 * 1024;
+
+/// HERDR: colors every TextView's fenced code by the language its fence names,
+/// with `colors` by semantic name (`keyword`, `string`, ...), as an editor's
+/// `syntax` option has them. Call it again when the theme changes.
+pub fn color_code_blocks(colors: HashMap<String, gpui::Hsla>, cx: &mut gpui::App) {
+    let styles = SyntaxStyles(colors);
+    gpui_base::TextViewDefaults::global(cx)
+        .with_code_block_highlighter(move |block| {
+            let code = block.code();
+            block
+                .lang()
+                .map(|language| code_block_styles(&language, &code, &styles))
+                .unwrap_or_default()
+        })
+        .install(cx);
+}
+
+fn code_block_styles(
+    language: &str,
+    code: &str,
+    styles: &SyntaxStyles,
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    if code.len() > LONGEST_CODE_BLOCK {
+        return Vec::new();
+    }
+    let Some(mut highlighter) = SyntectHighlighter::new(language) else {
+        return Vec::new();
+    };
+    highlighter.reparse(code);
+    resolve_styles(&highlighter.highlights, &(0..code.len()), styles)
 }
 
 impl InputHighlighter for SyntectHighlighter {
@@ -355,6 +398,29 @@ mod tests {
             .map(|(range, name)| (text[range].trim(), name))
             .filter(|(text, _)| !text.is_empty())
             .collect()
+    }
+
+    #[test]
+    fn a_code_block_takes_the_theme_colors_of_its_language() {
+        let keyword = gpui::rgb(0x112233).into();
+        let styles = SyntaxStyles(HashMap::from([("keyword".into(), keyword)]));
+        for (language, code, word) in [
+            ("rust", "pub fn a() {}", "fn"),
+            ("csharp", "public class A {}", "public"),
+            ("C#", "public class A {}", "public"),
+            ("fish", "if true; echo a; end", "if"),
+            ("ts", "const a = 1;", "const"),
+        ] {
+            let runs = code_block_styles(language, code, &styles);
+            assert!(
+                runs.iter().any(|(range, style)| code[range.clone()].trim() == word
+                    && style.color == Some(keyword)),
+                "{language}: {runs:?}"
+            );
+        }
+        assert!(code_block_styles("unknown-language", "fn", &styles).is_empty());
+        let long = "fn a() {}\n".repeat(LONGEST_CODE_BLOCK / 10 + 1);
+        assert!(code_block_styles("rust", &long, &styles).is_empty());
     }
 
     #[test]
