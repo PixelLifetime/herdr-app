@@ -20338,6 +20338,10 @@ declare module "gpui-kit" {
    * Unlike `svg`, this preserves the source image's colors instead of using it
    * as a theme-tinted icon mask. SVG, PNG, JPEG and other GPUI image formats
    * are supported by the host image loader.
+   *
+   * HERDR: `file:///absolute/path.png` (percent-encoded) reads any image on this
+   * machine, up to 16 MB. An image is kept once loaded: after the file changes,
+   * change a query (`?v=2`) to load it again.
    */
   export function image(path: string): NativeElement;
 
@@ -20795,6 +20799,11 @@ declare module "gpui-base" {
      * the HTML stay clickable. Applies to `TextView.markdown`.
      */
     raw_html(value?: boolean): this;
+    /**
+     * HERDR: whether a code block shows its language's name in the corner (the
+     * default). The code is colored by that language either way.
+     */
+    code_language(value?: boolean): this;
   }
   export const TextView: {
     html(id: string, html: string): TextViewElement;

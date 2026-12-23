@@ -203,6 +203,13 @@
       "files": [
         "LICENSE"
       ]
+    },
+    {
+      "name": "two-face syntax definitions",
+      "source": "https://codeberg.org/CosmicHarper/two-face (0.5.3+bat-0.27.0), curated by https://github.com/sharkdp/bat. A test in crates/herdr-shell/src/syntax.rs keeps the list current.",
+      "files": [
+        "licenses/two-face-syntaxes.md"
+      ]
     }
   ]
 }

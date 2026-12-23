@@ -15,6 +15,7 @@ mod links;
 mod model;
 mod mirror;
 mod mirror_sync;
+mod needs;
 mod place;
 mod persist;
 #[cfg(any(target_os = "macos", test))]
@@ -37,6 +38,7 @@ mod feedback;
 mod terminal;
 mod update;
 mod update_notes;
+mod usage;
 mod vt;
 mod win32_keys;
 mod window;
@@ -52,10 +54,12 @@ Usage:
   herdr-app ls                     spaces, their tabs and terminals, in the open window
   herdr-app do <command> [args]    run a command: --name api --argv '[\"pi\"]', or one JSON object
   herdr-app feedback <text>        draft feedback for the person to review and send
+  herdr-app needs add|set|done|ls  what you need from the person (needs --help)
   herdr-app commands               every command, its arguments, what it does
   herdr-app status                 what the window shows, and any errors
   herdr-app shot [file.png]        save the current window frame (default: herdr-shot.png)
   herdr-app check <mod folder>     load a mod once and report what's wrong
+  herdr-app usage <what>           agents' usage limits; `usage claude` is a Claude Code statusLine
   herdr-app --skill                Agent Skill: driving the window, and where hc fits
   herdr-app --version
 
@@ -184,11 +188,15 @@ fn main() {
     if matches!(args.get(1).map(String::as_str), Some("do" | "status" | "ls" | "commands" | "feedback" | "shot")) {
         std::process::exit(control::client(&args[1..]));
     }
+    if args.get(1).is_some_and(|a| a == "needs") {
+        std::process::exit(needs::main(&args[2..]));
+    }
     // Anything else from a shell answers in the shell; only a bare launch opens the window.
     match args.get(1).map(String::as_str) {
         // Already open on this home: that window comes to the front.
         None if control::raise_running() => return,
         None => {}
+        Some("usage") => std::process::exit(usage::command(&args[2..])),
         Some("-h" | "--help" | "help") => return print!("{HELP}"),
         Some("--skill") => return print!("{}", include_str!("SKILL.md")),
         Some("-V" | "--version" | "version") => return println!("herdr-app {}", env!("CARGO_PKG_VERSION")),
@@ -250,7 +258,7 @@ fn main() {
 
     gpui_platform::application()
         // Mods run programs already; the user's own links (dotfiles, Nix) may point out.
-        .with_assets(herdr_shell::AppAssets::new(mods::app_dir()).following_links())
+        .with_assets(herdr_shell::AppAssets::new(mods::app_dir()).following_links().with_local_files())
         .run(move |cx| {
             let fonts = settings::BUNDLED_FONTS.iter().map(|f| std::borrow::Cow::Borrowed(*f)).collect();
             if let Err(e) = cx.text_system().add_fonts(fonts) {

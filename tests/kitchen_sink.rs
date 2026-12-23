@@ -339,6 +339,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
     }
 
     for name in [
+        "openFile",
         "playSound",
         "run",
         "setAgentOrder",

@@ -318,6 +318,8 @@ struct Behavior {
     text_scrollable: Option<bool>,
     /// HERDR: `raw_html(false)` keeps a TextView's Markdown HTML as text.
     raw_html: Option<bool>,
+    /// HERDR: `code_language(false)` hides the language name on a TextView's code blocks.
+    code_language: Option<bool>,
     on_link_click: Option<CallbackId>,
     /// HERDR: `on_selection_change(handler)` on a TextView.
     on_selection_change: Option<CallbackId>,
@@ -1245,6 +1247,10 @@ fn materialize_text_view(
     if let Some(raw_html) = behavior.raw_html {
         view = view.markdown_raw_html(raw_html);
     }
+    if behavior.code_language == Some(false) {
+        // Actions take the name's corner; these draw nothing.
+        view = view.code_block_actions(|_, _, _| gpui::Empty);
+    }
     // HERDR: highlights and selection reports, in UTF-16 offsets of
     // the Markdown source, the way a script indexes its strings.
     for &(start, end, color) in &behavior.text_highlights {
@@ -1798,7 +1804,12 @@ fn materialize_media_component(
         Component::Image(path) => {
             warn_unhonoured_a11y(&behavior, "image", &[]);
             // HERDR: animated images need an identity to retain their frame state.
-            let mut source = gpui::ImageSource::from(path);
+            // HERDR: `file://` goes to the asset source, which applies the size limit.
+            let mut source = if crate::AppAssets::is_file_url(&path) {
+                gpui::ImageSource::Resource(gpui::Resource::Embedded(path.into()))
+            } else {
+                gpui::ImageSource::from(path)
+            };
             if let gpui::ImageSource::Resource(gpui::Resource::Embedded(path)) = &mut source {
                 *path = crate::AppAssets::cache_key(path);
             }
@@ -3944,6 +3955,7 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         },
         "scrollable" => behavior.text_scrollable = Some(flag.unwrap_or(true)),
         "raw_html" => behavior.raw_html = Some(flag.unwrap_or(true)),
+        "code_language" => behavior.code_language = Some(flag.unwrap_or(true)),
         "selected" => behavior.selected = flag.unwrap_or(true),
         "checked" => behavior.checked = flag.unwrap_or(true),
         "value" => behavior.value = args.first().and_then(|value| value.as_f32().ok()),

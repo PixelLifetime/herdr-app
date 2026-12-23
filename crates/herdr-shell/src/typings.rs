@@ -2134,6 +2134,10 @@ const ELEMENTS: &str = r#"
    * Unlike `svg`, this preserves the source image's colors instead of using it
    * as a theme-tinted icon mask. SVG, PNG, JPEG and other GPUI image formats
    * are supported by the host image loader.
+   *
+   * HERDR: `file:///absolute/path.png` (percent-encoded) reads any image on this
+   * machine, up to 16 MB. An image is kept once loaded: after the file changes,
+   * change a query (`?v=2`) to load it again.
    */
   export function image(path: string): NativeElement;
 
@@ -2507,6 +2511,11 @@ const BASE: &str = r#"  /** A row. */
      * the HTML stay clickable. Applies to `TextView.markdown`.
      */
     raw_html(value?: boolean): this;
+    /**
+     * HERDR: whether a code block shows its language's name in the corner (the
+     * default). The code is colored by that language either way.
+     */
+    code_language(value?: boolean): this;
   }
   export const TextView: {
     html(id: string, html: string): TextViewElement;
@@ -4857,6 +4866,7 @@ mod tests {
         assert!(!element.contains("selectable("));
         assert!(!element.contains("scrollable("));
         assert!(!element.contains("raw_html("));
+        assert!(!element.contains("code_language("));
         let text_view = declarations
             .split_once("export interface TextViewElement extends NativeElement")
             .expect("TextViewElement declaration")

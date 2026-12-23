@@ -18,6 +18,7 @@ const APPEARANCES = [
 const PANELS = [
   { id: "files", icon: "files", title: "Files", about: "The folder you're in as a tree. Open a file to read it, highlighted." },
   { id: "changes", icon: "git-compare", title: "Changes", about: "What your agents changed: every file with its diff, and a commit box." },
+  { id: "needs", svg: "mods/needs/needs.svg", title: "Needs you", about: "What your lead agents ask you, kept until you answer. Send several answers at once." },
 ];
 
 function formatShortcut(keys, mac) {
@@ -153,19 +154,24 @@ export default class Welcome extends View {
     cx.notify();
   }
 
-  // The panels picked: the tab bar shows a button for each.
+  // The panels picked: the tab bar shows a button for each. "needs" is on unless
+  // turned off, so it has its own list and saved choices keep their meaning.
   panels() {
-    return shared("workspace.panels") ?? PANELS.map((p) => p.id);
+    return shared("workspace.panels") ?? ["files", "changes"];
+  }
+
+  isOn(id) {
+    return id === "needs" ? !shared("workspace.panels.off")?.includes("needs") : this.panels().includes(id);
   }
 
   togglePanel(id) {
-    const on = this.panels().includes(id);
-    const next = on ? this.panels().filter((x) => x !== id) : [...this.panels(), id];
-    setShared("workspace.panels", next);
+    const on = this.isOn(id);
+    if (id === "needs") setShared("workspace.panels.off", on ? ["needs"] : []);
+    else setShared("workspace.panels", on ? this.panels().filter((x) => x !== id) : [...this.panels(), id]);
     const L = layout();
     if (!find(L, "panel")) return;
     if (on) {
-      if (find(L, "panel-body")?.active === id || next.length === 0) run("layout.hide", { id: "panel" });
+      if (find(L, "panel-body")?.active === id || !PANELS.some((p) => this.isOn(p.id))) run("layout.hide", { id: "panel" });
     } else {
       run("layout.select", { stack: "panel-body", child: id });
       run("layout.show", { id: "panel" });
@@ -392,7 +398,7 @@ export default class Welcome extends View {
   }
 
   panelCard(t, p) {
-    const on = this.panels().includes(p.id);
+    const on = this.isOn(p.id);
     return h_flex()
       .id(`w-panel-${p.id}`)
       .p(12)
@@ -409,7 +415,7 @@ export default class Welcome extends View {
         this.togglePanel(p.id);
         cx.notify();
       })
-      .child(div().flex_none().w(32).h(32).rounded(9).bg(t.raised).border_1().border_color(t.border).flex().items_center().justify_center().child(svg(W(p.icon)).size(16).text_color(t.foreground)))
+      .child(div().flex_none().w(32).h(32).rounded(9).bg(t.raised).border_1().border_color(t.border).flex().items_center().justify_center().child(svg(p.svg ?? W(p.icon)).size(16).text_color(t.foreground)))
       .child(
         v_flex()
           .flex_1()
@@ -441,11 +447,11 @@ export default class Welcome extends View {
 
   pageThree(t) {
     // The first look at this page asks: nothing is picked yet (skipping the
-    // welcome leaves both on).
+    // welcome leaves them all on).
     if (shared("workspace.panels") === undefined || shared("workspace.panels") === null) setShared("workspace.panels", []);
     return v_flex()
       .gap(14)
-      .child(this.title(t, "Choose your panels", "Herdr comes with a couple of panels. Turn one on and it appears beside your terminals. Drag this window aside to see it. Later, the buttons in the tab bar open and close them."))
+      .child(this.title(t, "Choose your panels", "Herdr comes with a few panels. Turn one on and it appears beside your terminals. Drag this window aside to see it. Later, the buttons in the tab bar open and close them."))
       .children(PANELS.map((p) => this.panelCard(t, p)))
       .child(
         h_flex()
