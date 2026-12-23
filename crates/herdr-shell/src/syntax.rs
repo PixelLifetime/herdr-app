@@ -12,7 +12,7 @@ use syntect::{
 
 /// Loading the default syntax definitions deserializes a few megabytes, so share
 /// one set across every highlighter instance.
-static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
+static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
 
 /// A small, WASM-compatible example adapter for Base's parser-independent
 /// highlighting API. Syntect identifies scopes; the application-owned resolver
@@ -79,12 +79,18 @@ impl SyntectHighlighter {
 }
 
 fn find_syntax(language: &str) -> Option<&'static SyntaxReference> {
-    // Names people write on a code fence, and languages the set doesn't have
-    // that read well with a close relative's rules.
+    // Names people write on a code fence that the set doesn't know, and
+    // languages it lacks that read well with a close relative's rules.
     let language = match language.to_ascii_lowercase().as_str() {
         "csharp" => "cs",
-        "fish" | "shell" | "console" | "shell-session" => "sh",
-        "typescript" | "ts" | "tsx" | "jsx" | "mjs" | "cjs" => "js",
+        "shell" | "console" | "shell-session" => "sh",
+        "jsx" => "tsx",
+        "mjs" | "cjs" => "js",
+        "golang" => "go",
+        "docker" => "dockerfile",
+        "ron" => "rust",
+        "csproj" => "xml",
+        "razor" | "cshtml" => "html",
         "jsonc" | "json5" => "json",
         _ => language,
     };
@@ -229,16 +235,34 @@ fn semantic_name(scope: Scope, markdown: bool) -> Option<&'static str> {
         "operator"
     } else if scope.starts_with("keyword") || scope.starts_with("storage") {
         "keyword"
-    } else if scope.starts_with("entity.name.function") || scope.starts_with("support.function") {
+    } else if ["entity.name.function", "support.function", "support.macro", "variable.function", "variable.annotation"]
+        .iter()
+        .any(|prefix| scope.starts_with(prefix))
+    {
         "function"
-    } else if scope.starts_with("entity.name.type")
-        || scope.starts_with("entity.name.class")
-        || scope.starts_with("support.type")
+    } else if scope.starts_with("entity.name.tag") || scope.starts_with("variable.language") {
+        "keyword"
+    } else if [
+        "entity.name.type",
+        "entity.name.class",
+        "entity.name.struct",
+        "entity.name.enum",
+        "entity.name.trait",
+        "entity.name.interface",
+        "entity.name.namespace",
+        "entity.name.table",
+        "entity.other.inherited-class",
+        "entity.other.attribute-name",
+        "support.type",
+        "support.class",
+    ]
+    .iter()
+    .any(|prefix| scope.starts_with(prefix))
     {
         "type"
     } else if scope.starts_with("variable") {
         "variable"
-    } else if scope.starts_with("constant") {
+    } else if scope.starts_with("constant") || scope.starts_with("support.constant") {
         "constant"
     } else if scope.starts_with("punctuation") {
         "punctuation"
@@ -418,6 +442,7 @@ mod tests {
             ("C#", "public class A {}", "public"),
             ("fish", "if true; echo a; end", "if"),
             ("ts", "const a = 1;", "const"),
+            ("ron", "true // note", "//"),
             ("rust", "// note", "//"),
         ] {
             let runs = code_block_styles(language, code, &styles);
@@ -430,6 +455,40 @@ mod tests {
         assert!(code_block_styles("unknown-language", "fn", &styles).is_empty());
         let long = "fn a() {}\n".repeat(LONGEST_CODE_BLOCK / 10 + 1);
         assert!(code_block_styles("rust", &long, &styles).is_empty());
+    }
+
+    #[test]
+    fn names_that_grammars_scope_their_own_way_are_colored() {
+        for (language, code, expected) in [
+            ("toml", "[package]\nname = 1", [("package", "type"), ("name", "keyword")]),
+            ("fish", "set a (count $b)", [("set", "function"), ("count", "function")]),
+            ("html", "<a href=\"x\">", [("a", "keyword"), ("href", "type")]),
+            ("rust", "struct A;\nfn b() { c!(); }", [("A", "type"), ("c!", "function")]),
+            ("ts", "class A extends B { c() { this.d(); } }", [("B", "type"), ("this", "keyword")]),
+        ] {
+            let names = highlight_names(language, code);
+            for name in expected {
+                assert!(names.contains(&name), "{language}: {name:?} not in {names:?}");
+            }
+        }
+    }
+
+    /// The language files in the binary have licenses of their own, which
+    /// THIRD-PARTY-NOTICES includes. After a `two-face` update, run this test
+    /// with HERDR_UPDATE_LICENSES=1, then `just notices`.
+    #[test]
+    fn the_language_files_licenses_are_current() {
+        let mut current = String::from("# Licenses of the syntax definitions in two-face\n\n");
+        for license in two_face::acknowledgement::listing().for_syntaxes() {
+            license.write_md(&mut current);
+        }
+        let current = current.replace("\r\n", "\n");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../licenses/two-face-syntaxes.md");
+        if std::env::var_os("HERDR_UPDATE_LICENSES").is_some() {
+            std::fs::write(&path, &current).unwrap();
+        }
+        let saved = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        assert!(saved == current, "run this test with HERDR_UPDATE_LICENSES=1");
     }
 
     #[test]
