@@ -1,0 +1,1 @@
+{ "place": "none", "title": "Agent usage", "overlay": { "kind": "window", "key": "usage", "keep": true, "width": 340 }, "palette": [{ "title": "Agent usage", "command": "mod.open", "args": { "name": "usage" }, "words": "limits quota rate reset claude" }] }
