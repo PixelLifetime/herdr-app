@@ -1,5 +1,13 @@
 # Herdr changelog
 
+## [1.2.0] - 2026-12-23
+
+### New
+- **Read a Claude Code conversation as formatted text.** The page icon in the pane's header opens it beside the terminal: code in colored blocks with a Copy button, and images under the paths that name them. Click an image to see it large or open it in its default app. It follows Claude Code on this computer and fetches nothing from the web by itself.
+- **"Needs you" keeps what your lead agents ask.** The panel beside Files and Changes lists the shown space's open questions and reviews, with a count on the tab bar and the sidebar. Answer any of them, then Send delivers only those. Agents add items with `herdr-app needs`.
+- **See how much of each account's limits is used.** The gauge at the bottom of the sidebar opens Agent usage, for as many accounts as you have; the window says how to turn it on. It uses no tokens.
+- Code is colored in many more languages, TypeScript, TOML and fish among them, in the Files panel too.
+
 ## [1.1.0] - 2026-12-23
 
 Brings in Herdr 0.1.19 to 0.1.21; their own entries below have the full list.
