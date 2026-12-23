@@ -1,7 +1,8 @@
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
-// a command "worktree" opens the worktree dialog instead.
+// a command "worktree" opens the worktree dialog instead, and "preview" opens
+// or closes the conversation preview.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -21,6 +22,17 @@ async function checkout(folder, on) {
   return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
 }
 
+// The conversation preview (mods/preview), as the pane headers open and close it.
+const previewName = (terminal) => `Preview · ${terminal}`;
+const previewOf = (p) => panes().find((o) => o.mod === "preview" && o.tab === p.tab && o.name === previewName(p.terminal));
+
+function togglePreview(p) {
+  const open = previewOf(p);
+  if (open) run("pane.close", { pane: open.pane });
+  else run("pane.split", { direction: "right", pane: p.pane, mod: "preview", props: { terminal: p.terminal } });
+  run("pane.focus", { pane: p.pane });
+}
+
 function items(p, git) {
   p = p ?? {};
   const tg = p.target ?? {};
@@ -34,7 +46,9 @@ function items(p, git) {
       const toProgram = term?.labels?.["herdr.right-click"] === "program";
       // A terminal shown outside a tab (a layout terminal block, a window) has
       // no pane to split, zoom or close: its pane is the block's id.
-      const inTab = panes().some((pane) => pane.pane === tg.pane);
+      const own = panes().find((pane) => pane.pane === tg.pane);
+      const inTab = Boolean(own);
+      const claude = own?.terminal && (own.program?.key === "claude" || own.app === "claude-code");
       return [
         ...(inTab
           ? [
@@ -44,6 +58,7 @@ function items(p, git) {
               ["Zoom", "pane.zoom", { pane: tg.pane }],
             ]
           : []),
+        ...(claude ? [[previewOf(own) ? "Close preview" : "Preview", "preview", own]] : []),
         ...(term
           ? [
               toProgram
@@ -81,6 +96,7 @@ function items(p, git) {
 }
 
 function menuIcon(command, args) {
+  if (command === "preview") return "mods/preview/preview.svg";
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
@@ -160,7 +176,8 @@ export default class Menu extends View {
     const it = items(props(), this.git)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
-    if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
+    if (it[1] === "preview") togglePreview(it[2]);
+    else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
   }
 

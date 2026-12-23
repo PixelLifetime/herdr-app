@@ -1164,12 +1164,18 @@ has 124 programs (agents, editors, runtimes, tools, databases, infra);
   mod showing it, including images that were missing or invalid on first load.
   `image("file:///absolute/path.png")` shows any image on this machine (up to
   16 MB; percent-encode the path). It is kept once loaded: when the file changes,
-  change a query (`?v=2`) to load it again.
+  change a query (`?v=2`) to load it again. An image takes its pixel size,
+  and a size limit on one side doesn't shrink the other: to fit one in a
+  space, set both `w` and `h` in its ratio (`on_size_change` on a box around
+  an unsized copy tells the size).
 - Read the default layout's `sheet-side`, `sheet-tabs` and `sheet-pane`
   as examples of sidebar, tab and pane header mods.
   The shipped `spaces`, `agents`, `tabs`, `pane`, `workspace-chrome`,
   and `workspace-status` are available for personal layouts. Other examples
-  include `menu`, `prompt`, `confirm`, `help`, `toast`, Terminals'
+  include `preview` (a Claude Code pane's conversation as formatted text in a
+  pane beside it: `pane.split {direction:"right", pane, mod:"preview",
+  props:{terminal}}`; the `pane` and `sheet-pane` headers and the pane menu
+  open and close it), `menu`, `prompt`, `confirm`, `help`, `toast`, Terminals'
   `picker`, `peek`, and `worktree` (git worktrees as spaces: the space menu's and the + menu's New worktree,
   Open worktree (the repo's checkouts, filtered; one already shown is gone
   to) and Remove worktree open it as a dialog with props `{space, folder?,
@@ -1179,7 +1185,8 @@ has 124 programs (agents, editors, runtimes, tools, databases, infra);
   `<worktrees.directory>/<repo>/<branch>` on the space's machine (default
   `~/.herdr/worktrees`; see settings.json above); the
   default sidebar nests worktree spaces under their repo's and shows each
-  space's repo, branch, ahead/behind and uncommitted changes). Shipped mods
+  space's repo, branch, ahead/behind and uncommitted changes), and `usage`
+  (see Agent usage below). Shipped mods
   are Herdr's; duplicate with `mod.clone` before editing.
 
 ### Terminal link handlers
@@ -1469,6 +1476,8 @@ All of it is in `herdr.d.ts`. In short:
   `pickFiles({ prompt, multiple })`: the system's file picker (here only),
   resolves with the files' paths or null on cancel, and rejects if the picker fails
   or a path cannot be represented as a string.
+  `openFile(path)`: opens a file or folder in its default app (here only;
+  `cx.open_url` takes web addresses only).
 - Files: `readTextFile(path, { on })` (here, or on that machine),
   `writeTextFile(path, text, expected)` (here only), and
   `watchFolder(dir)` (here only; poll a remote space's folder): resolves with the changed paths the next time anything
@@ -1501,6 +1510,39 @@ All of it is in `herdr.d.ts`. In short:
 Mods are trusted code: commands and network access (including `fetch`) are unrestricted.
 Other built-ins: `localStorage` (shared by mod and props), `console.log`, `fetch`,
 `import * as fs from "fs/promises"` (read in home, write under `~/.config/herdr-app`).
+
+## Agent usage: `herdr-app usage`
+
+The `usage` window (the gauge button in the sidebar, "Agent usage" in the
+palette) shows how much of each account's limits is used. It reads one JSON
+record per account from `~/.local/share/herdr-app-usage` (`$XDG_DATA_HOME`;
+Windows: `%LOCALAPPDATA%`), shared by all workspaces. Adapters write them:
+
+- Claude Code: `herdr-app usage claude` as its status line, in the
+  `settings.json` of each config folder (`~/.claude`, `$CLAUDE_CONFIG_DIR`):
+  `"statusLine": { "type": "command", "command": "herdr-app usage claude" }`.
+  It prints nothing and keeps only the limits, their times and the folder.
+  Ask before you change the person's Claude Code settings.
+- Anything else: pipe a record into `herdr-app usage put`, which replaces that
+  account's record:
+
+```json
+{ "version": 1, "vendor": "ollama", "account": "local", "name": "Local AI",
+  "limits": [{ "id": "day", "label": "Daily limit", "used_percent": 40, "resets_at": 1800000000 }],
+  "notes": ["Loaded: some-model"], "at": 1799990000 }
+```
+
+`vendor` (the programs.json key, for the icon) and `account` are ids: a-z,
+0-9, `-` and `_`, starting with a letter or digit; one record per pair.
+`name` is the default name. Optional: `source` (its folder), `limits` (at
+most 16; `used_percent` 0 to 100, `resets_at` in unix seconds), `notes` (at
+most 8 lines, for what has no limits) and `at` (when it was read, unix
+seconds; default now). Unknown fields are refused.
+
+`herdr-app usage ls` prints `{"folder", "accounts"}`: each account is its
+record, plus `custom_name` and `hidden` once set with
+`herdr-app usage name <vendor> <account> [name]` and
+`herdr-app usage hide <vendor> <account>` (`show` brings it back).
 
 ## herdr-core (`hc`)
 

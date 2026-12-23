@@ -48,6 +48,10 @@ export function pickFolder(options?: { prompt?: string }): Promise<string | null
  *  (default false). */
 export function pickFiles(options?: { prompt?: string; multiple?: boolean }): Promise<string[] | null>;
 
+/** Opens a file or folder on this machine in the system's default app for it. `path`:
+ *  absolute; throws when nothing is there. */
+export function openFile(path: string): null;
+
 /** Plays "done" or "blocked" (the attention sounds, or the files settings.json names), or an MP3
  *  file (absolute, or relative to ~/.config/herdr-app). */
 export function playSound(sound: string): null;

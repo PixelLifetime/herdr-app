@@ -3,7 +3,7 @@
 // terminal as one message. This mod writes only the *.reply.json files.
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
-import { spaces, agents, focused, exec, readTextFile, writeTextFile, theme, window, props, checking } from "herdr";
+import { spaces, agents, focused, exec, openFile, readTextFile, writeTextFile, theme, window, props, checking } from "herdr";
 import { needsDir, readItems, parse, stateOf, placer, follow } from "./needs.js";
 import { draftOf, answered, ready, message, sendProblem, isImage, isAbsolute, fileName, fileUrl, ago } from "./answers.js";
 import { formatted } from "./text.js";
@@ -170,18 +170,10 @@ export default class Needs extends View {
 
   open(path, cx) {
     if (!isAbsolute(path)) return;
-    cx.spawn(async (cx) => {
-      try {
-        const os = window()?.platform;
-        // In the background: a viewer may stay open as long as xdg-open does.
-        const result = os === "windows" ? await exec("explorer", [path]) : os === "macos" ? await exec("open", [path])
-          : await exec("sh", ["-c", 'xdg-open "$1" >/dev/null 2>&1 &', "sh", path]);
-        if (os !== "windows" && result.code !== 0) throw new Error(result.stderr.trim());
-      } catch (e) {
-        this.problems = [`Couldn't open ${fileName(path)}: ${e.message ?? e}`];
-        cx.notify();
-      }
-    });
+    try { openFile(path); } catch (e) {
+      this.problems = [`Couldn't open ${fileName(path)}: ${e.message ?? e}`];
+      cx.notify();
+    }
   }
 
   who(item) {

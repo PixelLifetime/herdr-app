@@ -81,6 +81,9 @@ fn mod_text_selection_stays_in_its_shell_root(cx: &mut TestAppContext) {
     }
 }
 
+#[path = "usage_tests.rs"]
+mod agent_usage;
+
 struct Staged(PathBuf);
 impl Staged {
     fn new() -> Self {
@@ -188,7 +191,9 @@ fn fixture(populated: bool, props: Value, update: Value) -> BTreeMap<String, Val
     values
 }
 
-fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostModule {
+fn module(mut values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostModule {
+    // What the Agent usage window reads with `herdr-app usage ls`.
+    let usage = values.remove("usage.ls").unwrap_or_else(|| json!({"folder":"/fixture/usage","accounts":[]}));
     let settings_frame = values.contains_key("unavailableLayoutOptions");
     let mut module = HostModule::new("herdr");
     for (name, value) in values {
@@ -208,7 +213,7 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
         shared.borrow_mut().shared.insert(a.string(0)?.into(), from_host(a.value(1)?));
         Ok(HostValue::Null)
     });
-    for name in ["run", "playSound", "setAgentOrder", "setWindowTitle", "setBadge", "openOverlay", "closeOverlay", "notify", "presentUpdateNotes"] {
+    for name in ["run", "openFile", "playSound", "setAgentOrder", "setWindowTitle", "setBadge", "openOverlay", "closeOverlay", "notify", "presentUpdateNotes"] {
         let calls = calls.clone();
         module = module.function(name, move |a| {
             if name == "run" {
@@ -239,9 +244,15 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
     module = module.cancellable_async_function("watchFolder", HostValue::Array(vec![]), |_| Ok(std::future::pending::<herdr_shell::HostResult>()));
     for name in ["exec", "hc", "readTextFile", "writeTextFile", "sendFeedback"] {
         let calls = calls.clone();
+        let usage = usage.clone();
         module = module.async_function(name, move |a| {
             let first = a.get(0).map(from_host).unwrap_or(Value::Null);
             let reply = match name {
+                "exec" if first == "herdr-app" => {
+                    calls.borrow_mut().effects.push(("herdr-app".into(), a.get(1).map(from_host).into_iter().collect()));
+                    Some(json!({"code":0,"stdout":usage.to_string(),"stderr":""}))
+                }
+                "readTextFile" if first.as_str().is_some_and(|p| p.starts_with("/fixture/app/icons/")) => Some(Value::Null),
                 "readTextFile" if first == "/fixture/app/settings.json" || first == "/fixture/.ssh/config" => Some(Value::Null),
                 "writeTextFile" if first == "/fixture/app/settings.json" => Some(Value::Null),
                 "readTextFile" => first
@@ -612,7 +623,7 @@ fn shipped_initial_descriptions(cx: &mut TestAppContext) {
     for entry in &entries {
         for populated in [false, true] {
             let mut values = fixture(populated, props(), updates("current", "current"));
-            if matches!(entry.as_str(), "mods/sheet-side" | "mods/sheet-tabs") {
+            if matches!(entry.as_str(), "mods/preview" | "mods/sheet-side" | "mods/sheet-tabs") {
                 values.insert("checking".into(), json!(true));
             }
             describe_with_values(cx, &staged, entry, values, None)
@@ -1987,4 +1998,45 @@ fn status_bar_counts_agents_in_the_singular_and_the_plural(cx: &mut TestAppConte
     let tree = describe_with_values(cx, &staged, "mods/workspace-status", two, None).unwrap();
     assert!(tree.contains("2 agents"), "two agents are plural: {tree}");
     assert!(tree.contains("2 need you") && !tree.contains("2 needs you"), "two blocked agents need you: {tree}");
+}
+
+#[gpui::test]
+fn claude_panes_offer_the_conversation_preview(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    for (program, offered) in [("claude", true), ("pi", false)] {
+        let mut values = fixture(true, props(), updates("current", "current"));
+        let pane = &mut values.get_mut("panes").unwrap()[0];
+        pane["program"]["key"] = json!(program);
+        pane["app"] = json!(program);
+        for (entry, mark) in [("mods/pane", "ph-preview-p1"), ("mods/sheet-pane", "ph-preview-p1"), ("mods/menu", "\"Preview\"")] {
+            let tree = describe_with_values(cx, &staged, entry, values.clone(), None).unwrap();
+            assert_eq!(tree.contains(mark), offered, "{entry} {program}: {tree}");
+        }
+    }
+}
+
+#[gpui::test]
+fn conversation_preview_draws_messages_code_and_images(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    let mut values = fixture(true, json!({"terminal":"t1"}), updates("current", "current"));
+    values.insert("checking".into(), json!(true));
+    let setup = "this.found.set('/work\\nplot.png', { path: '/work/plot.png', v: '1' }); \
+        this.log = { start: 0, unknown: false, items: [{ id: 'a', kind: 'assistant', cwd: '/work', \
+        text: 'See plot.png\\n\\n```sh\\nls -l\\n```\\n\\n![x](https://example.com/x.png)' }, \
+        { id: 'b', kind: 'tools', uses: [{ group: 'run' }] }] };";
+    let tree = describe_with_values(cx, &staged, "mods/preview", values.clone(), Some(setup)).unwrap();
+    for drawn in ["copy-a-1", "/work/plot.png", "Open in browser", "Ran 1 command"] {
+        assert!(tree.contains(drawn), "{drawn}: {tree}");
+    }
+    assert!(!tree.contains("![x]"), "a web image must not reach the Markdown view: {tree}");
+
+    values.insert("props".into(), json!({"terminal":"box/t1"}));
+    let tree = describe_with_values(cx, &staged, "mods/preview", values.clone(), None).unwrap();
+    assert!(tree.contains("another machine"), "{tree}");
+
+    values.insert("props".into(), json!({"image":"/work/plot.png", "v":"1", "name":"plot.png", "overlay":"o1"}));
+    let tree = describe_with_values(cx, &staged, "mods/preview", values, None).unwrap();
+    assert!(tree.contains("Open in default app"), "{tree}");
 }
