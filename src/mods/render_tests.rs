@@ -81,6 +81,9 @@ fn mod_text_selection_stays_in_its_shell_root(cx: &mut TestAppContext) {
     }
 }
 
+#[path = "usage_tests.rs"]
+mod agent_usage;
+
 struct Staged(PathBuf);
 impl Staged {
     fn new() -> Self {
@@ -188,7 +191,9 @@ fn fixture(populated: bool, props: Value, update: Value) -> BTreeMap<String, Val
     values
 }
 
-fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostModule {
+fn module(mut values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostModule {
+    // What the Agent usage window reads with `herdr-app usage ls`.
+    let usage = values.remove("usage.ls").unwrap_or_else(|| json!({"folder":"/fixture/usage","accounts":[]}));
     let settings_frame = values.contains_key("unavailableLayoutOptions");
     let mut module = HostModule::new("herdr");
     for (name, value) in values {
@@ -239,9 +244,15 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
     module = module.cancellable_async_function("watchFolder", HostValue::Array(vec![]), |_| Ok(std::future::pending::<herdr_shell::HostResult>()));
     for name in ["exec", "hc", "readTextFile", "writeTextFile", "sendFeedback"] {
         let calls = calls.clone();
+        let usage = usage.clone();
         module = module.async_function(name, move |a| {
             let first = a.get(0).map(from_host).unwrap_or(Value::Null);
             let reply = match name {
+                "exec" if first == "herdr-app" => {
+                    calls.borrow_mut().effects.push(("herdr-app".into(), a.get(1).map(from_host).into_iter().collect()));
+                    Some(json!({"code":0,"stdout":usage.to_string(),"stderr":""}))
+                }
+                "readTextFile" if first.as_str().is_some_and(|p| p.starts_with("/fixture/app/icons/")) => Some(Value::Null),
                 "readTextFile" if first == "/fixture/app/settings.json" || first == "/fixture/.ssh/config" => Some(Value::Null),
                 "writeTextFile" if first == "/fixture/app/settings.json" => Some(Value::Null),
                 "readTextFile" => first
