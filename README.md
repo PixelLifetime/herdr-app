@@ -39,6 +39,11 @@ Ctrl-click a live terminal address in terminal text to peek at it; use Cmd-click
 Click the name or path of an image to open it. Other files and links open with Ctrl-click (Cmd-click on macOS).
 An address such as `t7` means a terminal on the same machine as the terminal showing it. `vps/t7` names one on another machine.
 
+A Claude Code pane's header has a **Preview** button, also in the pane's right-click menu.
+It shows the conversation as formatted text beside the terminal: code and commands in blocks with a Copy button,
+and pictures under the paths that name them. It works for Claude Code on this computer, reads its conversation log,
+and fetches nothing from the web by itself.
+
 The window arranges terminals. The core runs them.
 Closing the window leaves them running; closing a pane or tab ends its terminals.
 After a reboot or core crash, kept panes come back in their last folders.

@@ -33,6 +33,19 @@ function programInk(theme, background) {
   };
 }
 
+// The conversation preview (mods/preview): its pane's name says which terminal it follows.
+const isClaude = (p) => p.program?.key === "claude" || p.app === "claude-code";
+const previewName = (terminal) => `Preview · ${terminal}`;
+const previewOf = (p) => panes().find((o) => o.mod === "preview" && o.tab === p.tab && o.name === previewName(p.terminal));
+
+function togglePreview(p) {
+  const open = previewOf(p);
+  if (open) run("pane.close", { pane: open.pane });
+  else run("pane.split", { direction: "right", pane: p.pane, mod: "preview", props: { terminal: p.terminal } });
+  // The keyboard stays in the terminal.
+  run("pane.focus", { pane: p.pane });
+}
+
 export default class Pane extends View {
   init() { this.hovered = false; }
 
@@ -50,6 +63,22 @@ export default class Pane extends View {
       .child(svg(`mods/pane/${icon}.svg`).size(14));
   }
 
+  previewButton(t, p) {
+    return div()
+      .id(`ph-preview-${p.pane}`)
+      .flex_none()
+      .p(3)
+      .rounded(4)
+      .text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(previewOf(p) ? "Close preview" : "Preview conversation")
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        togglePreview(p);
+      })
+      .child(svg("mods/preview/preview.svg").size(14));
+  }
+
   render() {
     const pane = props()?.pane;
     const all = panes();
@@ -60,8 +89,12 @@ export default class Pane extends View {
     const t = background ? programInk(base, background) : base;
     // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
     const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
-    const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
-    const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
+    const preview = p.mod === "preview" && (!p.name || p.name.startsWith(previewName("")));
+    const shown = preview ? all.find(o => o.terminal && previewName(o.terminal) === p.name) : p;
+    const name = preview ? "Preview" : p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
+    const pic = preview
+      ? svg("mods/preview/preview.svg").size(14).flex_none().text_color(p.focused ? t.foreground : t.dim)
+      : icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = p.status;
     return h_flex()
       .id(`pane-head-${pane}`)
@@ -81,10 +114,11 @@ export default class Pane extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
         .child(svg("mods/pane/unzoom.svg").size(12))
         .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
-      .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
+      .child(div().flex_1().truncate().text_color(t.dim).child(shown?.branch ? `${folder(shown.cwd)} · ${shown.branch}` : folder(shown?.cwd)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
+      .when(isClaude(p), el => el.child(this.previewButton(t, p)))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))

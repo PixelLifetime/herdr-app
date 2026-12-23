@@ -612,7 +612,7 @@ fn shipped_initial_descriptions(cx: &mut TestAppContext) {
     for entry in &entries {
         for populated in [false, true] {
             let mut values = fixture(populated, props(), updates("current", "current"));
-            if matches!(entry.as_str(), "mods/sheet-side" | "mods/sheet-tabs") {
+            if matches!(entry.as_str(), "mods/preview" | "mods/sheet-side" | "mods/sheet-tabs") {
                 values.insert("checking".into(), json!(true));
             }
             describe_with_values(cx, &staged, entry, values, None)
@@ -1987,4 +1987,45 @@ fn status_bar_counts_agents_in_the_singular_and_the_plural(cx: &mut TestAppConte
     let tree = describe_with_values(cx, &staged, "mods/workspace-status", two, None).unwrap();
     assert!(tree.contains("2 agents"), "two agents are plural: {tree}");
     assert!(tree.contains("2 need you") && !tree.contains("2 needs you"), "two blocked agents need you: {tree}");
+}
+
+#[gpui::test]
+fn claude_panes_offer_the_conversation_preview(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    for (program, offered) in [("claude", true), ("pi", false)] {
+        let mut values = fixture(true, props(), updates("current", "current"));
+        let pane = &mut values.get_mut("panes").unwrap()[0];
+        pane["program"]["key"] = json!(program);
+        pane["app"] = json!(program);
+        for (entry, mark) in [("mods/pane", "ph-preview-p1"), ("mods/sheet-pane", "ph-preview-p1"), ("mods/menu", "\"Preview\"")] {
+            let tree = describe_with_values(cx, &staged, entry, values.clone(), None).unwrap();
+            assert_eq!(tree.contains(mark), offered, "{entry} {program}: {tree}");
+        }
+    }
+}
+
+#[gpui::test]
+fn conversation_preview_draws_messages_code_and_images(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    let mut values = fixture(true, json!({"terminal":"t1"}), updates("current", "current"));
+    values.insert("checking".into(), json!(true));
+    let setup = "this.found.set('/work\\nplot.png', { path: '/work/plot.png', v: '1' }); \
+        this.log = { start: 0, unknown: false, items: [{ id: 'a', kind: 'assistant', cwd: '/work', \
+        text: 'See plot.png\\n\\n```sh\\nls -l\\n```\\n\\n![x](https://example.com/x.png)' }, \
+        { id: 'b', kind: 'tools', uses: [{ group: 'run' }] }] };";
+    let tree = describe_with_values(cx, &staged, "mods/preview", values.clone(), Some(setup)).unwrap();
+    for drawn in ["copy-a-1", "/work/plot.png", "Open in browser", "Ran 1 command"] {
+        assert!(tree.contains(drawn), "{drawn}: {tree}");
+    }
+    assert!(!tree.contains("![x]"), "a web image must not reach the Markdown view: {tree}");
+
+    values.insert("props".into(), json!({"terminal":"box/t1"}));
+    let tree = describe_with_values(cx, &staged, "mods/preview", values.clone(), None).unwrap();
+    assert!(tree.contains("another machine"), "{tree}");
+
+    values.insert("props".into(), json!({"image":"/work/plot.png", "v":"1", "name":"plot.png", "overlay":"o1"}));
+    let tree = describe_with_values(cx, &staged, "mods/preview", values, None).unwrap();
+    assert!(tree.contains("Open in default app"), "{tree}");
 }

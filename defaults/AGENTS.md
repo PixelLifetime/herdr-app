@@ -1159,12 +1159,18 @@ has 124 programs (agents, editors, runtimes, tools, databases, infra);
   mod showing it, including images that were missing or invalid on first load.
   `image("file:///absolute/path.png")` shows any image on this machine (up to
   16 MB; percent-encode the path). It is kept once loaded: when the file changes,
-  change a query (`?v=2`) to load it again.
+  change a query (`?v=2`) to load it again. An image takes its pixel size,
+  and a size limit on one side doesn't shrink the other: to fit one in a
+  space, set both `w` and `h` in its ratio (`on_size_change` on a box around
+  an unsized copy tells the size).
 - Read the default layout's `sheet-side`, `sheet-tabs` and `sheet-pane`
   as examples of sidebar, tab and pane header mods.
   The shipped `spaces`, `agents`, `tabs`, `pane`, `workspace-chrome`,
   and `workspace-status` are available for personal layouts. Other examples
-  include `menu`, `prompt`, `confirm`, `help`, `toast`, Terminals'
+  include `preview` (a Claude Code pane's conversation as formatted text in a
+  pane beside it: `pane.split {direction:"right", pane, mod:"preview",
+  props:{terminal}}`; the `pane` and `sheet-pane` headers and the pane menu
+  open and close it), `menu`, `prompt`, `confirm`, `help`, `toast`, Terminals'
   `picker`, `peek`, and `worktree` (git worktrees as spaces: the space menu's and the + menu's New worktree,
   Open worktree (the repo's checkouts, filtered; one already shown is gone
   to) and Remove worktree open it as a dialog with props `{space, folder?,
