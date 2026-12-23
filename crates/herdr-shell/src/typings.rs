@@ -2511,6 +2511,11 @@ const BASE: &str = r#"  /** A row. */
      * the HTML stay clickable. Applies to `TextView.markdown`.
      */
     raw_html(value?: boolean): this;
+    /**
+     * HERDR: whether a code block shows its language's name in the corner (the
+     * default). The code is colored by that language either way.
+     */
+    code_language(value?: boolean): this;
   }
   export const TextView: {
     html(id: string, html: string): TextViewElement;
@@ -4861,6 +4866,7 @@ mod tests {
         assert!(!element.contains("selectable("));
         assert!(!element.contains("scrollable("));
         assert!(!element.contains("raw_html("));
+        assert!(!element.contains("code_language("));
         let text_view = declarations
             .split_once("export interface TextViewElement extends NativeElement")
             .expect("TextViewElement declaration")

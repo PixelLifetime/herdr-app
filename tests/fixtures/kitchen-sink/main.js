@@ -103,6 +103,7 @@ import {
   knownAgents,
   pickFolder,
   pickFiles,
+  openFile,
   playSound,
   run,
   machines,
@@ -431,6 +432,7 @@ export default class KitchenSink extends View {
     void home();
     void appHome();
     void checking();
+    openFile("/fixture/plot.png");
     playSound("done");
     run("space.next");
     void machines();

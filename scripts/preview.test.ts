@@ -355,7 +355,7 @@ test("draws local images and fetches no remote one", async () => {
     expect(images[0]).toMatch(/^file:\/\/.*\/plot\.png\?v=\d+-20$/);
     // The code block is shown as code; no other Markdown has image syntax left.
     for (const text of shown.filter((text) => !text.startsWith("```"))) expect(text).not.toContain("![");
-    expect(shown.filter((text) => text.startsWith("```"))).toEqual(["```\n![in code](https://evil.test/c.png)\n```"]);
+    expect(shown.filter((text) => text.startsWith("```"))).toEqual(["```md\n![in code](https://evil.test/c.png)\n```"]);
     expect(words.some((word) => word.startsWith("Web image: evil.test/p.png"))).toBe(true);
   });
 });

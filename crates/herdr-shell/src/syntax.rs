@@ -210,6 +210,11 @@ fn semantic_name(scope: Scope, markdown: bool) -> Option<&'static str> {
     if markdown && let Some(name) = markup_name(&scope) {
         return Some(name);
     }
+    // The marks around a comment or a string are part of it.
+    let scope = scope
+        .strip_prefix("punctuation.definition.")
+        .filter(|of| of.starts_with("comment") || of.starts_with("string"))
+        .unwrap_or(&scope);
     let name = if scope.starts_with("comment") {
         "comment"
     } else if scope.starts_with("constant.character.escape") {
@@ -403,13 +408,17 @@ mod tests {
     #[test]
     fn a_code_block_takes_the_theme_colors_of_its_language() {
         let keyword = gpui::rgb(0x112233).into();
-        let styles = SyntaxStyles(HashMap::from([("keyword".into(), keyword)]));
+        let styles = SyntaxStyles(HashMap::from([
+            ("keyword".into(), keyword),
+            ("comment".into(), keyword),
+        ]));
         for (language, code, word) in [
             ("rust", "pub fn a() {}", "fn"),
             ("csharp", "public class A {}", "public"),
             ("C#", "public class A {}", "public"),
             ("fish", "if true; echo a; end", "if"),
             ("ts", "const a = 1;", "const"),
+            ("rust", "// note", "//"),
         ] {
             let runs = code_block_styles(language, code, &styles);
             assert!(

@@ -20799,6 +20799,11 @@ declare module "gpui-base" {
      * the HTML stay clickable. Applies to `TextView.markdown`.
      */
     raw_html(value?: boolean): this;
+    /**
+     * HERDR: whether a code block shows its language's name in the corner (the
+     * default). The code is colored by that language either way.
+     */
+    code_language(value?: boolean): this;
   }
   export const TextView: {
     html(id: string, html: string): TextViewElement;

@@ -377,7 +377,7 @@ export default class Preview extends View {
     const shown = untab(cut ? lines.slice(0, CODE_LINES).join("\n") : part.code);
     // Longer than any run of backticks in the code, so nothing in it ends the block.
     const fence = "`".repeat((shown.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length + 1), 3));
-    const code = TextView.markdown(`code-${key}`, `${fence}${part.lang.replace(/`/g, "")}\n${shown}\n${fence}`).selectable(true).raw_html(false);
+    const code = TextView.markdown(`code-${key}`, `${fence}${part.lang.replace(/`/g, "")}\n${shown}\n${fence}`).selectable(true).raw_html(false).code_language(false);
     return v_flex().flex_none().min_w(0).gap(2)
       .child(h_flex().px(4).gap(8).items_center().text_size(11).text_color(t.dim)
         .child(div().flex_1().min_w(0).truncate().child(part.lang || "code"))
