@@ -631,7 +631,8 @@ mod tests {
     #[test]
     fn json_and_stdin_give_long_text() {
         let s = Scratch::new("json");
-        let file = s.0.join("shot.png");
+        // As the item keeps it: on Windows that names the drive.
+        let file = std::path::absolute(s.0.join("shot.png")).unwrap();
         std::fs::create_dir_all(&s.0).unwrap();
         std::fs::write(&file, b"png").unwrap();
         let item = json!({"title": "Review", "question": "# Look\r\n\u{1b}[31mhere\n", "kind": "review", "multi": true,

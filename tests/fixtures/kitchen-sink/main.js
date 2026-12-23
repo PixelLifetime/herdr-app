@@ -927,6 +927,7 @@ export default class KitchenSink extends View {
               .selectable(true)
               .scrollable(false)
               .raw_html(false)
+              .code_language(false)
               .highlight_range(0, 8, "#334155")
               .on_link_click((_url, cx) => cx.notify())
               .on_selection_change((_sel, cx) => cx.notify()),
